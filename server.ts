@@ -1,3 +1,5 @@
+import { peopleContext } from './src/simulation/world';
+import { islandContext } from './src/simulation/islands';
 import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -56,6 +58,12 @@ REGLAS ESENCIALES DE ONE PIECE:
 
 13. BARCO Y ROLES: Las mejoras del barco y los roles de la tripulación deben tener efecto concreto (navegante: tormentas; médico y enfermería: heridas; cocinero y cocina: aguante; casco y cañones: batallas navales).
 
+14. VARIEDAD: Respetá la ficha de la isla. No repitas el esquema llegar-Marina-pelea-irse. La Marina aparece solo si la ficha y la historia lo justifican. La mayoría de las escenas de exploración no deben terminar en combate: ofrecé conversaciones, pistas, comercio, encargos, secretos y personas con nombre y objetivos propios que puedan volver o sumarse a la tripulación. Las noticias del mundo deben tratar sobre todo de otros, no del protagonista.
+
+15. COMBATE: Solo cuando empieza una pelea física real (no amenazas, discusiones ni persecuciones) agregá "combat" con name, power (1-100: civil 5, marine raso 8, capitán 30, vicealmirante 65, comandante de Yonko 85), count, haki, fruit, terrain y war. Narrá hasta el primer golpe y no resuelvas la pelea: la juega el jugador. En los demás turnos omití "combat".
+
+16. GENTE CON VIDA PROPIA: Las "Personas en esta isla" están realmente ahí: cruzalas con el jugador de forma natural, sin esperar a que lo pida, con su personalidad y objetivo. No las ubiques en otra isla. Cuando se conozcan, registralas en newCharacters y relationshipUpdates; solo se unen a la tripulación si tienen un motivo propio.
+
 SALIDA (SOLO JSON VÁLIDO, SIN MARKDOWN; omití campos opcionales vacíos sin cambios):
 Incluí 2 a 4 choices genuinamente divergentes con id, label, intent, risk, attribute, advanceMonths y requiresRoll.
 Campos disponibles de protagonistDelta: hpDelta, maxHpDelta, staminaDelta, maxStaminaDelta, fatigueDelta, berriesDelta, bountyDelta, setHp, setMaxHp, setStamina, setMaxStamina, setBerries, setBounty, wantedStatus, alias, crewName, shipName, seaRegion, reputation, location, status, inventoryAdd, inventoryRemove, techniqueAdd, attributeChanges, newInjuries, healInjuryNames, devilFruitChanges ({hasFruit, name, type, masteryDelta, setMastery, awakened, description, weaknesses}), hakiChanges ({kenbunshokuDelta, busoshokuDelta, haoshokuLevelDelta, haoshoku, futureSight, emission, internalDestruction, haoshokuCoating}).`;
@@ -72,6 +80,8 @@ interface SimulateTurnRequestBody {
     eraLabel: string;
     currentDate: { year: number; month: number };
     shipUpgrades?: string[];
+    discovered?: string[];
+    npcs?: import('./src/simulation/world').Npc[];
     currentArc?: {
       id?: string;
       title: string;
@@ -468,6 +478,8 @@ PROTAGONISTA (${protagonistSheet?.status ?? 'Vivo'}):
 Salud ${p.hp}/${p.maxHp} | Aguante ${p.stamina}/${p.maxStamina} | Fatiga ${p.fatigue}% | Berries: ${p.berries}₿ | Recompensa: ${p.bounty}₿ (${p.wantedStatus})
 Alias: ${p.alias || 'Ninguno'} | Afiliación: ${p.affiliation} | Tripulación: ${p.crewName} | Barco: ${p.shipName} | Mejoras: ${chronicle.shipUpgrades?.join(', ') || 'Ninguna'}
 Mar: ${p.seaRegion} | Ubicación: ${p.location} | Disciplina: ${p.discipline} | Rep: ${p.reputation}
+Ficha de la isla: ${islandContext(p.location, chronicle.currentDate.year, chronicle.currentDate.month, chronicle.discovered)}
+Personas en esta isla: ${peopleContext(chronicle.npcs, p.location)}
 Atributos: ${attrsText}
 Fruta del Diablo: ${fruitText}
 Haki: ${hakiText}

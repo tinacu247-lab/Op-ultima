@@ -543,6 +543,9 @@ export interface Chronicle {
     dynamicAnswers?: DynamicFollowUpAnswer[];
   };
   shipUpgrades?: string[];
+  discovered?: string[];
+  npcs?: import('./world').Npc[];
+  pendingCombat?: import('./combat').PendingCombat;
   protagonist: ProtagonistState;
   characters: CharacterSheet[];
   missions: MissionEntry[];

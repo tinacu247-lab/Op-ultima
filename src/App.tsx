@@ -1,3 +1,6 @@
+import { advanceWorld } from './simulation/world';
+import { CombatPanel } from './components/CombatPanel';
+import { toPendingCombat } from './simulation/combat';
 import { AdventureView } from './components/AdventureView';
 import { buildTurnContext } from './utils/turnContext';
 import { serializeChronicle } from './simulation/engine';
@@ -126,6 +129,7 @@ export default function App() {
     action: string;
     advanceMonths: number;
     requiresRoll: boolean;
+    discovery?: string;
     attribute?: keyof Attributes;
     difficulty?: number;
     isTimeSkip?: boolean;
@@ -135,6 +139,11 @@ export default function App() {
     turnId?: string;
   }): Promise<boolean> => {
     if (!activeChronicle || isSubmitting) return false;
+    if (activeChronicle.pendingCombat) {
+      setTab('escena');
+      setErrorMessage('Primero resolvé el combate.');
+      return false;
+    }
     setIsSubmitting(true);
     setErrorMessage(null);
 
@@ -218,6 +227,16 @@ export default function App() {
         godMode: Boolean(params.godMode),
         turnId: typeof payload.turnId === 'string' ? payload.turnId : turnId,
       });
+      nextChronicle.pendingCombat = toPendingCombat((validation.value as { combat?: unknown }).combat);
+      if (nextChronicle.pendingCombat) setTab('escena');
+      // El mundo avanza con el tiempo, o un poco cada cuatro escenas.
+      const ticks = params.advanceMonths || (nextChronicle.scenes.length % 4 === 0 ? 1 : 0);
+      const world = advanceWorld(nextChronicle, ticks);
+      nextChronicle.npcs = world.npcs;
+      nextChronicle.worldPulses = world.worldPulses;
+      if (params.discovery) {
+        nextChronicle.discovered = [...(nextChronicle.discovered ?? []), params.discovery];
+      }
 
       persist(nextChronicle);
       setTab('escena');
@@ -380,6 +399,17 @@ export default function App() {
       )}
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-5 md:px-8 py-8 md:py-10">
+        {tab === 'escena' && activeChronicle.pendingCombat && (
+          <div className="mb-6">
+            <CombatPanel
+              key={activeChronicle.id + activeChronicle.pendingCombat.enemy.name}
+              chronicle={activeChronicle}
+              pending={activeChronicle.pendingCombat}
+              onUpdate={persist}
+            />
+          </div>
+        )}
+
         {tab === 'escena' && (
           <SceneView
             chronicle={activeChronicle}
@@ -402,6 +432,10 @@ export default function App() {
             chronicle={activeChronicle}
             busy={isSubmitting}
             onUpdate={persist}
+            onExplore={(action, discovery) => {
+              setTab('escena');
+              handleRunTurn({ action, discovery, advanceMonths: 0, requiresRoll: false });
+            }}
             onTravel={(island) => {
               setTab('escena');
               handleRunTurn({ action: `Zarpo rumbo a ${island}.`, advanceMonths: 1, requiresRoll: false });

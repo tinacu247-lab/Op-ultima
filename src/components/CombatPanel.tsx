@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Chronicle } from '../simulation/types';
-import { ENEMIES, TERRAINS, applyFight, playTurn, playerPower, startFight, type Fight, type Move } from '../simulation/combat';
+import { ENEMIES, TERRAINS, applyFight, playTurn, playerPower, startFight, retreat, type Fight, type Move, type PendingCombat } from '../simulation/combat';
 
 const MOVES: Array<[Move, string]> = [
   ['atacar', 'Atacar'], ['haki', 'Haki armadura'], ['fruta', 'Fruta'], ['esquivar', 'Esquivar'],
@@ -19,24 +19,29 @@ function Bar({ label, value, max }: { label: string; value: number; max: number 
   );
 }
 
-export function CombatPanel({ chronicle, onUpdate }: { chronicle: Chronicle; onUpdate: (c: Chronicle) => void }) {
+export function CombatPanel({ chronicle, onUpdate, pending }: { chronicle: Chronicle; onUpdate: (c: Chronicle) => void; pending?: PendingCombat }) {
   const [enemy, setEnemy] = useState(0);
   const [terrain, setTerrain] = useState(0);
   const [war, setWar] = useState(false);
-  const [fight, setFight] = useState<Fight | null>(null);
+  const [fight, setFight] = useState<Fight | null>(() => (pending ? startFight(chronicle, pending.enemy, pending.terrain, pending.war) : null));
   const p = chronicle.protagonist;
 
   const act = (move: Move) => {
     if (!fight) return;
     const next = playTurn(chronicle, fight, move);
     setFight(next);
-    if (next.result) onUpdate(applyFight(chronicle, next));
+    // En un combate de la historia se guarda al volver, para poder leer el desenlace.
+    if (next.result && !pending) onUpdate(applyFight(chronicle, next));
   };
 
   return (
     <section className="md:col-span-2 rounded-lg border border-[#E5DCCB] bg-[#FBF8F1] p-5 space-y-3">
       <h2 className="font-serif text-xl font-semibold">Combate · tu poder: {playerPower(chronicle)}</h2>
-      {!fight || fight.result ? (
+      {pending && fight?.result ? (
+        <button type="button" className={btn} onClick={() => onUpdate({ ...applyFight(chronicle, fight), pendingCombat: undefined })}>
+          Volver a la historia
+        </button>
+      ) : !fight || fight.result ? (
         <div className="flex flex-wrap gap-2 items-center text-sm">
           <select value={enemy} onChange={(e) => setEnemy(Number(e.target.value))}>
             {ENEMIES.map((x, i) => <option key={x.name} value={i}>{x.count > 1 ? `${x.count} ` : ''}{x.name} ({x.power})</option>)}
@@ -57,6 +62,7 @@ export function CombatPanel({ chronicle, onUpdate }: { chronicle: Chronicle; onU
           <div className="flex flex-wrap gap-2">
             {MOVES.filter(([m]) => (m !== 'fruta' || p.devilFruit.hasFruit) && (m !== 'haki' || p.haki.busoshoku > 0) && (m !== 'rey' || p.haki.haoshoku))
               .map(([m, label]) => <button key={m} type="button" className={btn} onClick={() => act(m)}>{label}</button>)}
+            <button type="button" className={btn} onClick={() => setFight(retreat(chronicle, fight))}>Retirarse</button>
           </div>
         </>
       )}

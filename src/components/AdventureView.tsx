@@ -1,13 +1,9 @@
+import { STARTING_NPCS } from '../simulation/world';
+import { ISLANDS, findIsland, knownPlaces } from '../simulation/islands';
 import { CombatPanel } from './CombatPanel';
 import type { CharacterSheet, Chronicle } from '../simulation/types';
 import { formatBounty, formatBerries, formatShortDate } from '../simulation/engine';
 
-const ISLANDS: Array<[string, string]> = [
-  ['East Blue', 'Loguetown'], ['Grand Line', 'Reverse Mountain'], ['Paraíso', 'Whiskey Peak'],
-  ['Paraíso', 'Little Garden'], ['Paraíso', 'Drum'], ['Paraíso', 'Alabasta'], ['Paraíso', 'Jaya'],
-  ['Paraíso', 'Water 7'], ['Paraíso', 'Sabaody'], ['Nuevo Mundo', 'Isla Gyojin'],
-  ['Nuevo Mundo', 'Dressrosa'], ['Nuevo Mundo', 'Zou'], ['Nuevo Mundo', 'Wano'], ['Nuevo Mundo', 'Elbaf'],
-];
 const UPGRADES: Array<[string, number]> = [
   ['Casco reforzado', 2_000_000], ['Cañones', 1_500_000], ['Cocina', 500_000], ['Enfermería', 800_000],
 ];
@@ -20,11 +16,15 @@ interface Props {
   busy: boolean;
   onUpdate: (next: Chronicle) => void;
   onTravel: (island: string) => void;
+  onExplore: (action: string, discovery?: string) => void;
 }
 
-export function AdventureView({ chronicle, busy, onUpdate, onTravel }: Props) {
+export function AdventureView({ chronicle, busy, onUpdate, onTravel, onExplore }: Props) {
   const p = chronicle.protagonist;
   const hero = chronicle.characters.find((c) => c.isProtagonist);
+  const island = findIsland(p.location);
+  const known = island ? knownPlaces(island, chronicle.discovered) : [];
+  const hidden = island?.places.find((x) => !known.includes(x));
   const upgrades = chronicle.shipUpgrades ?? [];
   const news = (chronicle.worldPulses ?? []).filter((w) => w.visibility !== 'oculto').slice(-4).reverse();
   const crew = chronicle.characters.filter((c) => c.isCrewMember && !c.isProtagonist);
@@ -34,6 +34,36 @@ export function AdventureView({ chronicle, busy, onUpdate, onTravel }: Props) {
 
   return (
     <div className="grid gap-5 md:grid-cols-2">
+      {island && (
+        <section className={`md:col-span-2 ${card}`}>
+          <h2 className="font-serif text-xl font-semibold">Explorar {island.name}</h2>
+          <p className="text-sm mb-3">{island.identity}</p>
+          <div className="flex flex-wrap gap-2">
+            {known.map((place) => (
+              <button key={place} type="button" className={btn} disabled={busy}
+                onClick={() => onExplore(`Exploro ${place} en ${island.name}: miro, converso con la gente y busco algo interesante.`)}>
+                {place}
+              </button>
+            ))}
+            {hidden && (
+              <button type="button" className={btn} disabled={busy}
+                onClick={() => onExplore(`Sigo pistas y rumores en ${island.name} hasta dar con un lugar nuevo: ${hidden}.`, `${island.name}:${hidden}`)}>
+                Buscar lugar desconocido (???)
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+      <section className={`md:col-span-2 ${card}`}>
+        <h2 className="font-serif text-xl font-semibold mb-2">Gente en esta isla</h2>
+        {(chronicle.npcs ?? STARTING_NPCS).filter((n) => n.island === island?.name).map((n) => (
+          <div key={n.name} className="flex justify-between items-center gap-3 py-1 text-sm">
+            <span>{n.name} · {n.kind}, {n.trait}</span>
+            <button type="button" className={btn} disabled={busy} onClick={() => onExplore(`Me acerco a ${n.name} y entablo conversación.`)}>Hablar</button>
+          </div>
+        ))}
+        {!(chronicle.npcs ?? STARTING_NPCS).some((n) => n.island === island?.name) && <p className="text-sm">No hay viajeros conocidos acá por ahora.</p>}
+      </section>
       <CombatPanel chronicle={chronicle} onUpdate={onUpdate} />
       <section className="rounded-lg border-4 border-[#7A5C2E] bg-[#EBD9AE] p-6 text-center font-serif text-[#3B2A12]">
         <div className="text-5xl font-bold tracking-widest">SE BUSCA</div>
@@ -60,9 +90,9 @@ export function AdventureView({ chronicle, busy, onUpdate, onTravel }: Props) {
         <h2 className="font-serif text-xl font-semibold">Mapa del Grand Line</h2>
         <p className="text-xs mb-3">Estás en: {p.location}</p>
         <div className="flex flex-wrap gap-2">
-          {ISLANDS.map(([sea, island]) => (
-            <button key={island} type="button" className={btn} title={sea} disabled={busy} onClick={() => onTravel(island)}>
-              {chronicle.timeline.some((t) => `${t.title} ${t.summary}`.includes(island)) ? '✓ ' : ''}{island}
+          {ISLANDS.map(({ name, identity }) => (
+            <button key={name} type="button" className={btn} title={identity} disabled={busy} onClick={() => onTravel(name)}>
+              {chronicle.timeline.some((t) => `${t.title} ${t.summary}`.includes(name)) ? '✓ ' : ''}{name}
             </button>
           ))}
         </div>

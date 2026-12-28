@@ -378,6 +378,19 @@ export const TURN_UPDATE_RESPONSE_SCHEMA = {
         },
       },
     },
+    combat: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        power: { type: 'integer' },
+        count: { type: 'integer' },
+        haki: { type: 'boolean' },
+        fruit: { type: 'string', enum: ['ninguna', 'logia', 'goma', 'paramecia'] },
+        terrain: { type: 'string', enum: ['Cubierta', 'Orilla del mar', 'Lluvia', 'Ciudad', 'Zona con kairoseki'] },
+        war: { type: 'boolean' },
+      },
+      required: ['name', 'power', 'count', 'haki', 'fruit', 'terrain', 'war'],
+    },
     worldPulses: {
       type: 'array',
       items: {

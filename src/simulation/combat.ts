@@ -20,7 +20,7 @@ export type Terrain = (typeof TERRAINS)[number];
 export interface Fight {
   enemy: Enemy; terrain: Terrain; war: boolean;
   hp: number; stamina: number; foeHp: number; prep: number; dodging: boolean;
-  allies: string[]; fallen: string[]; log: string[]; result?: 'victoria' | 'derrota';
+  allies: string[]; fallen: string[]; log: string[]; result?: 'victoria' | 'derrota' | 'huida';
 }
 
 export function playerPower(c: Chronicle): number {
@@ -119,7 +119,7 @@ export function playTurn(c: Chronicle, f: Fight, move: Move, random: () => numbe
 /** Guarda las consecuencias en la partida para que el narrador las tenga en cuenta. */
 export function applyFight(c: Chronicle, f: Fight): Chronicle {
   const won = f.result === 'victoria';
-  const summary = `${won ? 'Venció a' : 'Fue derrotado por'} ${f.enemy.name} en ${f.terrain}.${f.fallen.length ? ` Murieron: ${f.fallen.join(', ')}.` : ''}`;
+  const summary = `${won ? 'Venció a' : f.result === 'huida' ? 'Se retiró ante' : 'Fue derrotado por'} ${f.enemy.name} en ${f.terrain}.${f.fallen.length ? ` Murieron: ${f.fallen.join(', ')}.` : ''}`;
   return {
     ...c,
     protagonist: { ...c.protagonist, hp: Math.max(1, f.hp), stamina: f.stamina },
@@ -130,4 +130,27 @@ export function applyFight(c: Chronicle, f: Fight): Chronicle {
       consequences: f.fallen.map((n) => `Muerte de ${n}`), involvedCharacterIds: [],
     }],
   };
+}
+
+export interface PendingCombat { enemy: Enemy; terrain: Terrain; war: boolean }
+
+/** Valida el combate que propone el narrador antes de tocar la partida. */
+export function toPendingCombat(raw: unknown): PendingCombat | undefined {
+  const r = raw as Record<string, unknown> | undefined;
+  if (!r || typeof r.name !== 'string' || !r.name.trim() || !Number.isFinite(Number(r.power))) return undefined;
+  const clamp = (v: unknown, min: number, max: number) => Math.round(Math.min(max, Math.max(min, Number(v) || min)));
+  const fruit = ['logia', 'goma', 'paramecia'].includes(r.fruit as string) ? (r.fruit as Enemy['fruit']) : undefined;
+  return {
+    enemy: { name: r.name.trim().slice(0, 60), power: clamp(r.power, 1, 100), count: clamp(r.count, 1, 100), haki: r.haki === true, fruit },
+    terrain: TERRAINS.find((t) => t === r.terrain) ?? 'Ciudad',
+    war: r.war === true,
+  };
+}
+
+/** Retirarse es más difícil cuanto más fuerte es el rival; si falla, pega. */
+export function retreat(c: Chronicle, f: Fight, random: () => number = Math.random): Fight {
+  const chance = Math.min(0.9, Math.max(0.2, 0.6 + (playerPower(c) - f.enemy.power) / 100));
+  if (random() < chance) return { ...f, result: 'huida', log: [...f.log, 'Lográs retirarte.'] };
+  const hp = Math.max(0, f.hp - 12);
+  return { ...f, hp, result: hp === 0 ? 'derrota' : undefined, log: [...f.log, 'No podés escapar: recibís −12.'] };
 }
