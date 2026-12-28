@@ -80,6 +80,23 @@ export function playTurn(c: Chronicle, f: Fight, move: Move, random: () => numbe
     next.foeHp = f.foeHp - dmg; next.prep = 0; say(`Golpeás: −${dmg} al rival.`);
   }
 
+  // Cada turno ayuda un nakama, según su rol.
+  if (next.allies.length && next.foeHp > 0) {
+    const name = next.allies[Math.floor(random() * next.allies.length)];
+    const role = c.characters.find((x) => x.name === name)?.crewRole ?? '';
+    if (/m[eé]dic/i.test(role)) {
+      next.hp = Math.min(p.maxHp, f.hp + 8); say(`${name} te cura (+8 salud).`);
+    } else if (/cociner/i.test(role)) {
+      next.stamina = Math.min(p.maxStamina, next.stamina + 10); say(`${name} te repone (+10 aguante).`);
+    } else {
+      const wet = f.terrain === 'Lluvia' || f.terrain === 'Orilla del mar';
+      const bonus = /espadach|francotirador/i.test(role) ? 1.5 : 1;
+      const counter = e.fruit === 'logia' && !wet ? 0.1 : 1;
+      const dmg = Math.round((6 * ratio * bonus * counter) / Math.sqrt(e.count));
+      next.foeHp -= dmg; say(`${name} ataca: −${dmg}.`);
+    }
+  }
+
   next.foeHp = Math.max(0, next.foeHp);
   if (next.foeHp === 0) { next.result = 'victoria'; say('¡Victoria!'); }
   else {
@@ -87,7 +104,7 @@ export function playTurn(c: Chronicle, f: Fight, move: Move, random: () => numbe
     if (random() < evade) say('El contraataque pasa de largo.');
     else {
       const taken = Math.round((14 / ratio) * (e.haki ? 1.2 : 1) * (0.85 + random() * 0.3) * (next.dodging ? 0.5 : 1) / (1 + next.prep * 0.5));
-      next.hp = Math.max(0, f.hp - taken); say(`Recibís −${taken}.`);
+      next.hp = Math.max(0, next.hp - taken); say(`Recibís −${taken}.`);
       if (next.hp === 0) { next.result = 'derrota'; say('Caés derrotado.'); }
     }
   }
