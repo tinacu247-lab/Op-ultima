@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix Crónica del Cazador",
+  "description": "Simulación interactiva de vida y aventura en el mundo de One Piece con Frutas del Diablo, Haki, recompensas en Berries, tripulación, arcos canon y alternativos, y continuidad viva.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
