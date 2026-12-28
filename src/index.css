@@ -1,0 +1,142 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #F6F1E6;
+  --color-paper-soft: #FBF8F1;
+  --color-paper-warm: #EDE5D4;
+  --color-rule: #D6CBB7;
+  --color-rule-soft: #E5DCCB;
+  --color-ink: #1A1C20;
+  --color-ink-muted: #505660;
+  --color-ink-subtle: #6E747E;
+  --color-sea-navy: #143652;
+  --color-sea-deep: #0D2539;
+  --color-sea-slate: #2B5B78;
+  --color-crimson-seal: #9B2226;
+  --color-brass-antique: #A67628;
+
+  --font-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: var(--color-paper);
+    background-image:
+      radial-gradient(circle at 12% 0%, rgba(20, 54, 82, 0.06), transparent 44%),
+      radial-gradient(circle at 90% 10%, rgba(166, 118, 40, 0.055), transparent 36%);
+    overflow-x: hidden;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    &:focus-visible {
+      outline: 2px solid var(--color-sea-navy);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.chronicle-prose {
+  font-family: var(--font-serif);
+  font-size: 1.075rem;
+  line-height: 1.82;
+  color: var(--color-ink);
+  max-width: 66ch;
+}
+
+.chronicle-prose p + p {
+  margin-top: 1.15em;
+}
+
+.chronicle-dropcap p:first-of-type::first-letter {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 3.15rem;
+  line-height: 0.78;
+  float: left;
+  margin-right: 0.35rem;
+  margin-top: 0.18rem;
+  color: var(--color-sea-navy);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle nautical sea-chart corner accent (single-layer, zero blur cost) */
+.nautical-frame {
+  position: relative;
+  border: 1px solid var(--color-rule);
+  background-color: var(--color-paper-soft);
+}
+
+.nautical-frame::before,
+.nautical-frame::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: var(--color-brass-antique);
+  pointer-events: none;
+}
+
+.nautical-frame::before {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid var(--color-brass-antique);
+  border-left: 2px solid var(--color-brass-antique);
+}
+
+.nautical-frame::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid var(--color-brass-antique);
+  border-right: 2px solid var(--color-brass-antique);
+}
+
+.nautical-rule {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(20, 54, 82, 0.55) 0%,
+    rgba(166, 118, 40, 0.48) 38%,
+    rgba(214, 203, 183, 0.35) 100%
+  );
+}
+
+@keyframes gentle-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-scene-in {
+  animation: gentle-fade-up 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-scene-in {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
