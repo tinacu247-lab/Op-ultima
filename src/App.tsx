@@ -1,7 +1,40 @@
-import { advanceWorld } from './simulation/world';
+import { DAYS_PER_SCENE, passDays, registerPulses } from './simulation/worldClock';
+import { monthsFromText } from './utils/duration';
+import { Extras } from './components/Extras';
+import { STARTING_NPCS } from './simulation/world';
+import {
+  isEligibleForYonko,
+  promoteCharacterToYonko,
+  simulateWorldMonths,
+} from './simulation/livingWorld';
+import { migrateChronicle } from './simulation/migration';
+import { validateAndRepairChronicle } from './simulation/validators';
+import {
+  dismissExtraEditionAlert,
+  ensureDirectorState,
+  ignoreDirectorEvent,
+  markDirectorEventAttended,
+  runWorldDirector,
+} from './simulation/worldDirector';
+import { generateEncounter, resolveEncounterOption } from './simulation/encounters';
+import { createHeatAmbushCombat, detectCombatTrigger } from './simulation/combatDetector';
 import { CombatPanel } from './components/CombatPanel';
 import { toPendingCombat } from './simulation/combat';
 import { AdventureView } from './components/AdventureView';
+import { NewspaperView } from './components/NewspaperView';
+import { PostersView } from './components/PostersView';
+import { WorldMapView } from './components/WorldMapView';
+import { ensureCrewProfiles, resolveCrewEvent, tickCrewAutonomy } from './simulation/crewSystem';
+import { claimIslandOpportunity, ensureIslandMap, rotateIslandMap } from './simulation/islandMap';
+import { ensureRivalProfiles, evolvePersistentRivals } from './simulation/rivals';
+import { dismissSurpriseEvent, maybeTriggerDynamicSurprise } from './simulation/surprises';
+import { evaluateNarrativePacing } from './simulation/narrativePacing';
+import {
+  maybeScheduleMarineExecution,
+  resolveExecutionIntervention,
+  tickExecutions,
+} from './simulation/executions';
+import { performRomanceAction, type RomanceActionKind } from './simulation/romance';
 import { buildTurnContext } from './utils/turnContext';
 import { serializeChronicle } from './simulation/engine';
 import { useEffect, useState } from 'react';
@@ -13,10 +46,12 @@ import type {
   CharacterSheet,
   Chronicle,
   MissionEntry,
+  PortraitAsset,
   SimulationRules,
   StoryArc,
 } from './simulation/types';
 import {
+  advanceDate,
   applyTurnUpdate,
   calculateAge,
   createChronicleFromDraft,
@@ -31,6 +66,7 @@ import { validateTurnUpdatePayload } from './simulation/turnSchema';
 import { createDemoChronicle } from './simulation/seed';
 import {
   deleteChronicle,
+  getDamagedSaves,
   getActiveChronicle,
   loadAllChronicles,
   saveChronicle,
@@ -49,14 +85,14 @@ import { TimeSkipModal } from './components/TimeSkipModal';
 
 type AppMode = 'title' | 'create' | 'playing';
 
-const NAV_TABS: Array<{ id: ActiveTab; label: string }> = [
+const NAV_TABS: Array<{ id: ActiveTab; label: string; groupIds?: ActiveTab[] }> = [
   { id: 'escena', label: 'Escena' },
-  { id: 'aventura', label: 'Aventura' },
-  { id: 'arcos', label: 'Sagas y arcos' },
-  { id: 'misiones', label: 'Misiones' },
+  { id: 'mapa', label: 'Mapa', groupIds: ['mapa', 'aventura'] },
+  { id: 'periodico', label: 'Periódico' },
+  { id: 'carteles', label: 'Carteles' },
   { id: 'personajes', label: 'Tripulación' },
-  { id: 'biblia', label: 'Bitácora' },
-  { id: 'linea-temporal', label: 'Cronología' },
+  { id: 'misiones', label: 'Misiones', groupIds: ['misiones', 'arcos'] },
+  { id: 'biblia', label: 'Bitácora', groupIds: ['biblia', 'linea-temporal'] },
   { id: 'reglas', label: 'Reglas' },
 ];
 
@@ -74,15 +110,19 @@ export default function App() {
   });
   const [tab, setTab] = useState<ActiveTab>('escena');
   const [selectedCharId, setSelectedCharId] = useState<string | null>(null);
+  const [selectedPosterId, setSelectedPosterId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isTimeSkipOpen, setIsTimeSkipOpen] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [damagedSaves] = useState(() => getDamagedSaves());
+  const [statusBanner, setStatusBanner] = useState<{ tone: 'info' | 'warning'; text: string } | null>(null);
+  const [romanceFeedback, setRomanceFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     if (mode === 'playing' && !activeChronicle) {
-      const demo = createDemoChronicle();
+      const demo = migrateChronicle(createDemoChronicle());
       saveChronicle(demo);
       setActiveChronicle(demo);
       setSavedRuns(loadAllChronicles());
@@ -94,8 +134,10 @@ export default function App() {
   }, [mode]);
 
   const persist = (next: Chronicle) => {
-    setActiveChronicle(next);
-    setSaveFailed(!saveChronicle(next));
+    const hydrated = ensureRivalProfiles(ensureIslandMap(ensureCrewProfiles(next)));
+    const validated = validateAndRepairChronicle(hydrated).chronicle;
+    setActiveChronicle(validated);
+    setSaveFailed(!saveChronicle(validated));
     setSavedRuns(loadAllChronicles());
   };
 
@@ -110,7 +152,7 @@ export default function App() {
   };
 
   const handleStartDemo = () => {
-    const demo = createDemoChronicle();
+    const demo = migrateChronicle(createDemoChronicle());
     persist(demo);
     setTab('escena');
     setErrorMessage(null);
@@ -118,11 +160,252 @@ export default function App() {
   };
 
   const handleCreateChronicle = (draft: CharacterDraft) => {
-    const created = createChronicleFromDraft(draft);
+    const created = migrateChronicle(createChronicleFromDraft(draft));
     persist(created);
     setTab('escena');
     setErrorMessage(null);
     setMode('playing');
+  };
+
+  const handleUpdatePortrait = (characterId: string, asset: PortraitAsset | null) => {
+    if (!activeChronicle) return;
+    const nextPortraits = { ...(activeChronicle.portraits ?? {}) };
+    if (asset) nextPortraits[characterId] = asset;
+    else delete nextPortraits[characterId];
+    persist({ ...activeChronicle, portraits: nextPortraits });
+  };
+
+  const handleSimulateWorldMonth = (forceMajorEvent = false) => {
+    if (!activeChronicle) return;
+    const advancedDate = forceMajorEvent
+      ? activeChronicle.currentDate
+      : advanceDate(activeChronicle.currentDate, 1);
+    const { chronicle: simulated } = simulateWorldMonths(
+      { ...activeChronicle, currentDate: advancedDate },
+      1,
+      STARTING_NPCS,
+      Math.random,
+      { forceMajorEvent },
+    );
+    persist(simulated);
+  };
+
+  const handlePromoteProtagonistYonko = () => {
+    if (!activeChronicle) return;
+    const hero = activeChronicle.characters.find((c) => c.isProtagonist);
+    if (!hero) return;
+    const res = promoteCharacterToYonko(activeChronicle, hero.id);
+    setStatusBanner({ tone: res.ok ? 'info' : 'warning', text: res.message });
+    if (res.ok) {
+      persist(res.chronicle);
+    }
+  };
+
+  const handleAdvanceDays = (days = 3) => {
+    if (!activeChronicle || isSubmitting) return;
+    let { chronicle: next } = runWorldDirector(passDays(activeChronicle, days), {
+      daysElapsed: days,
+      trigger: 'days',
+      forceEvent: true,
+    });
+    next = rotateIslandMap(next, days);
+    next = tickCrewAutonomy(next, { daysElapsed: days }).chronicle;
+    next = evolvePersistentRivals(next, { daysElapsed: days }).chronicle;
+    next = tickExecutions(next, days);
+    next = maybeScheduleMarineExecution(next).chronicle;
+    next = {
+      ...next,
+      worldDirector: {
+        ...ensureDirectorState(next),
+        pacingState: evaluateNarrativePacing(next),
+      },
+    };
+    if (Math.random() < 0.45) {
+      next = maybeTriggerDynamicSurprise(next).chronicle;
+    }
+    // Punto 3: Emboscada dinámica si el calor >= 70 y no hay combate abierto
+    if (!next.pendingCombat && (next.worldDirector?.islandHeat ?? 0) >= 70) {
+      const ambush = createHeatAmbushCombat(next);
+      if (ambush) {
+        next = { ...next, pendingCombat: ambush };
+        setTab('escena');
+      }
+    }
+    persist(next);
+  };
+
+  const handleSimulateStay = (days = 7) => {
+    if (!activeChronicle || isSubmitting) return;
+    const prevCrewEvents = activeChronicle.worldDirector?.crewEvents?.length ?? 0;
+    const prevExecs = activeChronicle.worldDirector?.executions?.length ?? 0;
+    const prevSurprises = activeChronicle.worldDirector?.surpriseEvents?.length ?? 0;
+    const prevDirEvents = activeChronicle.worldDirector?.activeEvents?.length ?? 0;
+
+    let { chronicle: next } = runWorldDirector(passDays(activeChronicle, days), {
+      daysElapsed: days,
+      trigger: 'days',
+      forceEvent: true,
+    });
+    next = rotateIslandMap(next, days);
+    next = tickCrewAutonomy(next, { daysElapsed: days, force: true }).chronicle;
+    next = evolvePersistentRivals(next, { daysElapsed: days }).chronicle;
+    next = tickExecutions(next, days);
+    const execCheck = maybeScheduleMarineExecution(next);
+    next = execCheck.chronicle;
+    next = {
+      ...next,
+      worldDirector: {
+        ...ensureDirectorState(next),
+        pacingState: evaluateNarrativePacing(next),
+      },
+    };
+    const surpriseRes = maybeTriggerDynamicSurprise(next, { force: Math.random() < 0.72 });
+    next = surpriseRes.chronicle;
+
+    const crewDelta = Math.max(0, (next.worldDirector?.crewEvents?.length ?? 0) - prevCrewEvents);
+    const execDelta = Math.max(0, (next.worldDirector?.executions?.length ?? 0) - prevExecs);
+    const surpriseDelta = Math.max(0, (next.worldDirector?.surpriseEvents?.length ?? 0) - prevSurprises);
+    const dirDelta = Math.max(0, (next.worldDirector?.activeEvents?.length ?? 0) - prevDirEvents);
+
+    const bits: string[] = [`Estancia simulada (${days} días en ${next.protagonist.location}).`];
+    if (dirDelta > 0) bits.push(`${dirDelta} suceso(s) del Director.`);
+    if (crewDelta > 0) bits.push(`${crewDelta} momento(s) de la tripulación.`);
+    if (surpriseDelta > 0) bits.push('Nueva sorpresa en puerto.');
+    if (execDelta > 0) bits.push('¡Alerta de ejecución pública de la Marina!');
+    bits.push('Rivales y rutas de islas actualizados.');
+    setStatusBanner({ tone: execDelta > 0 ? 'warning' : 'info', text: bits.join(' ') });
+
+    if (!next.pendingCombat && (next.worldDirector?.islandHeat ?? 0) >= 70) {
+      const ambush = createHeatAmbushCombat(next);
+      if (ambush) {
+        next = { ...next, pendingCombat: ambush };
+        setTab('escena');
+      }
+    }
+    persist(next);
+  };
+
+  const handleExecutionAction = (executionId: string, action: 'rescatar' | 'sabotear' | 'ignorar') => {
+    if (!activeChronicle || isSubmitting) return;
+    const res = resolveExecutionIntervention(activeChronicle, executionId, action);
+    setStatusBanner({ tone: action === 'ignorar' ? 'warning' : 'info', text: res.message });
+    if (res.ok) {
+      persist(res.chronicle);
+    }
+  };
+
+  const handleRomanceAction = (targetId: string, action: RomanceActionKind) => {
+    if (!activeChronicle || isSubmitting) return;
+    const res = performRomanceAction(activeChronicle, targetId, action);
+    setRomanceFeedback(res.message);
+    if (res.ok) {
+      persist(res.chronicle);
+    }
+  };
+
+  const handleRotateMap = () => {
+    if (!activeChronicle || isSubmitting) return;
+    const rotated = rotateIslandMap(passDays(activeChronicle, 3), 3, Math.random, true);
+    const { chronicle: next } = runWorldDirector(rotated, {
+      daysElapsed: 3,
+      trigger: 'days',
+    });
+    persist(tickCrewAutonomy(next, { daysElapsed: 3 }).chronicle);
+  };
+
+  const handleClaimOpportunity = (islandName: string) => {
+    if (!activeChronicle || isSubmitting) return;
+    const res = claimIslandOpportunity(activeChronicle, islandName);
+    if (res.ok) {
+      persist(res.chronicle);
+    } else {
+      setErrorMessage(res.message);
+    }
+  };
+
+  const handleTriggerCrewMoment = () => {
+    if (!activeChronicle || isSubmitting) return;
+    const res = tickCrewAutonomy(activeChronicle, { force: true });
+    persist(res.chronicle);
+  };
+
+  const handleAcceptCrewDestination = (eventId: string, islandName: string) => {
+    if (!activeChronicle || isSubmitting) return;
+    const resolved = resolveCrewEvent(activeChronicle, eventId);
+    persist(resolved);
+    setTab('escena');
+    void handleRunTurn({
+      action: `Zarpo rumbo a ${islandName} siguiendo la sugerencia de mi tripulación.`,
+      advanceMonths: 1,
+      requiresRoll: false,
+      directorTrigger: 'travel',
+      overrideChronicle: resolved,
+    });
+  };
+
+  const handleDismissExtraEdition = () => {
+    if (!activeChronicle) return;
+    persist(dismissExtraEditionAlert(activeChronicle));
+  };
+
+  const handleDismissSurprise = (surpriseId: string) => {
+    if (!activeChronicle) return;
+    persist(dismissSurpriseEvent(activeChronicle, surpriseId));
+  };
+
+  const handleTriggerEncounter = () => {
+    if (!activeChronicle || isSubmitting || activeChronicle.pendingCombat) return;
+    const enc = generateEncounter(activeChronicle);
+    if (!enc) return;
+    const dir = ensureDirectorState(activeChronicle);
+    persist({
+      ...activeChronicle,
+      worldDirector: {
+        ...dir,
+        activeEncounter: enc,
+        lastTickNote: `Encuentro en ${enc.location}: ${enc.title}`,
+      },
+    });
+    setTab('escena');
+  };
+
+  const handleResolveEncounterOption = (encounterId: string, optionId: string) => {
+    if (!activeChronicle || isSubmitting) return;
+    const res = resolveEncounterOption(activeChronicle, encounterId, optionId);
+    persist(res.chronicle);
+    if (res.triggeredCombat) {
+      setTab('escena');
+    }
+  };
+
+  const handleAttendDirectorEvent = (eventId: string, suggestedAction: string) => {
+    if (!activeChronicle || isSubmitting) return;
+    const updated = markDirectorEventAttended(activeChronicle, eventId);
+    persist(updated);
+    setTab('escena');
+    void handleRunTurn({
+      action: suggestedAction,
+      advanceMonths: 0,
+      requiresRoll: false,
+      overrideChronicle: updated,
+    });
+  };
+
+  const handleIgnoreDirectorEvent = (eventId: string) => {
+    if (!activeChronicle || isSubmitting) return;
+    const updated = ignoreDirectorEvent(activeChronicle, eventId);
+    persist(updated);
+  };
+
+  const handleContinueAfterCombat = (nextChronicle: Chronicle, outcomeSummary: string) => {
+    persist(nextChronicle);
+    setTab('escena');
+    void handleRunTurn({
+      action: `El combate recién terminó: ${outcomeSummary} Continuá la historia reaccionando de inmediato a este resultado, sus recompensas y el ambiente en la isla.`,
+      advanceMonths: 0,
+      requiresRoll: false,
+      overrideChronicle: nextChronicle,
+    });
   };
 
   const handleRunTurn = async (params: {
@@ -137,9 +420,14 @@ export default function App() {
     combatAutoSim?: boolean;
     godMode?: boolean;
     turnId?: string;
+    directorTrigger?: 'turn' | 'explore' | 'travel' | 'timeskip';
+    overrideChronicle?: Chronicle;
   }): Promise<boolean> => {
-    if (!activeChronicle || isSubmitting) return false;
-    if (activeChronicle.pendingCombat) {
+    const baseChronicle = params.overrideChronicle ?? activeChronicle;
+    if (!baseChronicle || isSubmitting) return false;
+    const asked = params.advanceMonths ? 0 : monthsFromText(params.action);
+    if (asked) params = { ...params, advanceMonths: asked, isTimeSkip: true, timeSkipFocus: params.action.slice(0, 400) };
+    if (baseChronicle.pendingCombat) {
       setTab('escena');
       setErrorMessage('Primero resolvé el combate.');
       return false;
@@ -147,7 +435,7 @@ export default function App() {
     setIsSubmitting(true);
     setErrorMessage(null);
 
-    const previousSnapshot = activeChronicle;
+    const previousSnapshot = baseChronicle;
     const turnId =
       params.turnId ?? `turn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -220,22 +508,90 @@ export default function App() {
         return false;
       }
 
-      const nextChronicle = applyTurnUpdate(previousSnapshot, validation.value, {
+      let nextChronicle = applyTurnUpdate(previousSnapshot, validation.value, {
         advanceMonths: params.advanceMonths,
         playerAction: params.action,
         roll,
         godMode: Boolean(params.godMode),
         turnId: typeof payload.turnId === 'string' ? payload.turnId : turnId,
       });
-      nextChronicle.pendingCombat = toPendingCombat((validation.value as { combat?: unknown }).combat);
-      if (nextChronicle.pendingCombat) setTab('escena');
-      // El mundo avanza con el tiempo, o un poco cada cuatro escenas.
-      const ticks = params.advanceMonths || (nextChronicle.scenes.length % 4 === 0 ? 1 : 0);
-      const world = advanceWorld(nextChronicle, ticks);
-      nextChronicle.npcs = world.npcs;
-      nextChronicle.worldPulses = world.worldPulses;
+      const rawCombat = toPendingCombat((validation.value as { combat?: unknown }).combat);
+      const detection = detectCombatTrigger(nextChronicle, `${params.action} ${(validation.value as { narrative?: string[] }).narrative?.join(' ') ?? ''}`, {
+        sourceKey: turnId,
+        explicitCombatFromNarrator: rawCombat,
+      });
+      if (rawCombat) {
+        nextChronicle.pendingCombat = rawCombat;
+        setTab('escena');
+      } else if (detection.shouldStartCombat && detection.proposedEnemies.length > 0 && !params.action.startsWith('El combate recién terminó:')) {
+        nextChronicle.pendingCombat = {
+          enemy: detection.proposedEnemies[0],
+          participants: detection.proposedEnemies,
+          terrain: detection.suggestedTerrain,
+          war: false,
+          ambush: detection.ambush,
+          objective: detection.suggestedObjective,
+          combatKey: detection.combatKey,
+          situation: detection.situation,
+          intro: detection.reason,
+        };
+        setTab('escena');
+      }
+      // El mundo avanza solo si avanza el calendario.
+      nextChronicle = registerPulses(nextChronicle, previousSnapshot.worldPulses);
+      if (params.advanceMonths > 0) {
+        nextChronicle = simulateWorldMonths(nextChronicle, params.advanceMonths, STARTING_NPCS).chronicle;
+      } else {
+        nextChronicle = passDays(nextChronicle, DAYS_PER_SCENE);
+      }
       if (params.discovery) {
         nextChronicle.discovered = [...(nextChronicle.discovered ?? []), params.discovery];
+      }
+      // Director del Mundo: evoluciona el entorno autónomamente sin llamadas extra a Gemini.
+      const elapsedDays = params.advanceMonths > 0 ? params.advanceMonths * 30 : DAYS_PER_SCENE;
+      nextChronicle = runWorldDirector(nextChronicle, {
+        daysElapsed: elapsedDays,
+        trigger: params.directorTrigger ?? (params.isTimeSkip ? 'timeskip' : 'turn'),
+      }).chronicle;
+      nextChronicle = rotateIslandMap(nextChronicle, elapsedDays);
+      nextChronicle = tickCrewAutonomy(nextChronicle, { daysElapsed: elapsedDays }).chronicle;
+      nextChronicle = evolvePersistentRivals(nextChronicle, { daysElapsed: elapsedDays }).chronicle;
+      nextChronicle = tickExecutions(nextChronicle, elapsedDays);
+      if (elapsedDays >= 7 || nextChronicle.scenes.length % 4 === 0) {
+        nextChronicle = maybeScheduleMarineExecution(nextChronicle).chronicle;
+      }
+      nextChronicle = {
+        ...nextChronicle,
+        worldDirector: {
+          ...ensureDirectorState(nextChronicle),
+          pacingState: evaluateNarrativePacing(nextChronicle),
+        },
+      };
+      if (Math.random() < 0.32) {
+        nextChronicle = maybeTriggerDynamicSurprise(nextChronicle).chronicle;
+      }
+      // Si el calor >= 70 y no hay combate activo al explorar, puede dispararse una emboscada real
+      if (!nextChronicle.pendingCombat && params.directorTrigger === 'explore' && (nextChronicle.worldDirector?.islandHeat ?? 0) >= 70) {
+        const ambush = createHeatAmbushCombat(nextChronicle);
+        if (ambush) {
+          nextChronicle.pendingCombat = ambush;
+          setTab('escena');
+        }
+      }
+
+      // Auto-ascenso si el protagonista ya supera el umbral de recompensa Yonko (1.500M ₿)
+      const updatedHero = nextChronicle.characters.find((c) => c.isProtagonist);
+      if (
+        updatedHero &&
+        !updatedHero.isYonko &&
+        nextChronicle.protagonist.bounty >= 1_500_000_000 &&
+        isEligibleForYonko(nextChronicle, updatedHero.id)
+      ) {
+        const promo = promoteCharacterToYonko(nextChronicle, updatedHero.id);
+        if (promo.ok) {
+          nextChronicle = promo.chronicle;
+          setStatusBanner({ tone: 'info', text: promo.message });
+        }
       }
 
       persist(nextChronicle);
@@ -300,22 +656,25 @@ export default function App() {
 
           <nav
             aria-label="Secciones de la bitácora"
-            className="hidden md:flex items-center gap-6 text-sm font-medium"
+            className="hidden md:flex items-center gap-4 text-[13px] font-medium"
           >
-            {NAV_TABS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  tab === item.id
-                    ? 'border-[#143652] text-[#143652]'
-                    : 'border-transparent text-[#505660] hover:text-[#1A1C20]'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+            {NAV_TABS.map((item) => {
+              const isActive = item.groupIds ? item.groupIds.includes(tab) : tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isActive
+                      ? 'border-[#143652] text-[#143652]'
+                      : 'border-transparent text-[#505660] hover:text-[#1A1C20]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
           </nav>
 
           <button
@@ -331,20 +690,23 @@ export default function App() {
           aria-label="Navegación móvil"
           className="md:hidden flex items-center gap-4 px-5 pb-2.5 overflow-x-auto text-xs font-medium"
         >
-          {NAV_TABS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              className={`py-1 border-b-2 whitespace-nowrap shrink-0 cursor-pointer ${
-                tab === item.id
-                  ? 'border-[#143652] text-[#143652]'
-                  : 'border-transparent text-[#505660]'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+          {NAV_TABS.map((item) => {
+            const isActive = item.groupIds ? item.groupIds.includes(tab) : tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`py-1 border-b-2 whitespace-nowrap shrink-0 cursor-pointer ${
+                  isActive
+                    ? 'border-[#143652] text-[#143652]'
+                    : 'border-transparent text-[#505660]'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </nav>
         <div className="nautical-rule" aria-hidden="true" />
       </header>
@@ -385,6 +747,15 @@ export default function App() {
         </div>
       </div>
 
+      {damagedSaves && (
+        <div role="alert" className="bg-[#9B2226] text-[#FBF8F1] text-sm px-5 py-2.5 flex flex-wrap items-center justify-center gap-3">
+          <span>Hay datos guardados que no se pudieron abrir. No se borraron.</span>
+          <button type="button" className="underline font-medium cursor-pointer"
+            onClick={() => downloadJsonFile('partidas-danadas.json', damagedSaves)}>
+            Descargar copia
+          </button>
+        </div>
+      )}
       {saveFailed && (
         <div role="alert" className="bg-[#9B2226] text-[#FBF8F1] text-sm px-5 py-2.5 flex flex-wrap items-center justify-center gap-3">
           <span>No se pudo guardar la partida en este navegador. Exportá una copia para no perderla.</span>
@@ -406,6 +777,7 @@ export default function App() {
               chronicle={activeChronicle}
               pending={activeChronicle.pendingCombat}
               onUpdate={persist}
+              onContinueStory={handleContinueAfterCombat}
             />
           </div>
         )}
@@ -424,7 +796,46 @@ export default function App() {
             onOpenTimeSkip={() => setIsTimeSkipOpen(true)}
             onOpenMissions={() => setTab('misiones')}
             onOpenArcs={() => setTab('arcos')}
+            onAdvanceDays={handleAdvanceDays}
+            onSimulateStay={handleSimulateStay}
+            onExecutionAction={handleExecutionAction}
+            onAttendDirectorEvent={handleAttendDirectorEvent}
+            onIgnoreDirectorEvent={handleIgnoreDirectorEvent}
+            onTriggerEncounter={handleTriggerEncounter}
+            onResolveEncounterOption={handleResolveEncounterOption}
+            onDismissExtraEdition={handleDismissExtraEdition}
+            onDismissSurprise={handleDismissSurprise}
+            onOpenNewspaper={() => setTab('periodico')}
+            onOpenPosters={(charId) => {
+              setSelectedPosterId(charId ?? null);
+              setTab('carteles');
+            }}
+            statusBanner={statusBanner}
+            onDismissStatusBanner={() => setStatusBanner(null)}
           />
+        )}
+
+        {(tab === 'mapa' || tab === 'aventura') && (
+          <div className="mb-6 flex items-center gap-2 border-b border-[#D5CBB7] pb-3">
+            <button
+              type="button"
+              onClick={() => setTab('mapa')}
+              className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                tab === 'mapa' ? 'bg-[#143652] text-[#FBF8F1]' : 'bg-[#EDE5D5] text-[#565B63] hover:text-[#1A1C20]'
+              }`}
+            >
+              Mapa vivo
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('aventura')}
+              className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                tab === 'aventura' ? 'bg-[#143652] text-[#FBF8F1]' : 'bg-[#EDE5D5] text-[#565B63] hover:text-[#1A1C20]'
+              }`}
+            >
+              Barco y exploración
+            </button>
+          </div>
         )}
 
         {tab === 'aventura' && (
@@ -434,13 +845,90 @@ export default function App() {
             onUpdate={persist}
             onExplore={(action, discovery) => {
               setTab('escena');
-              handleRunTurn({ action, discovery, advanceMonths: 0, requiresRoll: false });
+              handleRunTurn({ action, discovery, advanceMonths: 0, requiresRoll: false, directorTrigger: 'explore' });
             }}
             onTravel={(island) => {
               setTab('escena');
-              handleRunTurn({ action: `Zarpo rumbo a ${island}.`, advanceMonths: 1, requiresRoll: false });
+              handleRunTurn({ action: `Zarpo rumbo a ${island}.`, advanceMonths: 1, requiresRoll: false, directorTrigger: 'travel' });
+            }}
+            onOpenNewspaper={() => setTab('periodico')}
+            onOpenPosters={(charId) => {
+              setSelectedPosterId(charId ?? null);
+              setTab('carteles');
+            }}
+            onOpenMap={() => setTab('mapa')}
+          />
+        )}
+
+        {tab === 'mapa' && (
+          <WorldMapView
+            chronicle={activeChronicle}
+            busy={isSubmitting}
+            onTravel={(island) => {
+              setTab('escena');
+              void handleRunTurn({
+                action: `Zarpo rumbo a ${island}.`,
+                advanceMonths: 1,
+                requiresRoll: false,
+                directorTrigger: 'travel',
+              });
+            }}
+            onClaimOpportunity={handleClaimOpportunity}
+            onRotateMap={handleRotateMap}
+          />
+        )}
+
+        {tab === 'periodico' && (
+          <NewspaperView
+            chronicle={activeChronicle}
+            onSimulateMonth={() => handleSimulateWorldMonth(false)}
+            onTriggerMajorEvent={() => handleSimulateWorldMonth(true)}
+            onOpenPosterFor={(charId) => {
+              setSelectedPosterId(charId);
+              setTab('carteles');
+            }}
+            onOpenCharacter={(charId) => {
+              setSelectedCharId(charId);
+              setTab('personajes');
+            }}
+            onPromoteProtagonistYonko={handlePromoteProtagonistYonko}
+          />
+        )}
+
+        {tab === 'carteles' && (
+          <PostersView
+            key={selectedPosterId ?? 'posters-all'}
+            chronicle={activeChronicle}
+            initialSelectedId={selectedPosterId}
+            onUpdatePortrait={handleUpdatePortrait}
+            onOpenCharacter={(charId) => {
+              setSelectedCharId(charId);
+              setTab('personajes');
             }}
           />
+        )}
+
+        {(tab === 'misiones' || tab === 'arcos') && (
+          <div className="mb-6 flex items-center gap-2 border-b border-[#D5CBB7] pb-3">
+            <button
+              type="button"
+              onClick={() => setTab('misiones')}
+              className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                tab === 'misiones' ? 'bg-[#143652] text-[#FBF8F1]' : 'bg-[#EDE5D5] text-[#565B63] hover:text-[#1A1C20]'
+              }`}
+            >
+              Misiones
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('arcos')}
+              className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                tab === 'arcos' ? 'bg-[#143652] text-[#FBF8F1]' : 'bg-[#EDE5D5] text-[#565B63] hover:text-[#1A1C20]'
+              }`}
+            >
+              Arcos
+            </button>
+          </div>
         )}
 
         {tab === 'arcos' && (
@@ -509,7 +997,10 @@ export default function App() {
           <CharactersView
             chronicle={activeChronicle}
             selectedId={selectedCharId}
-            onSelectId={setSelectedCharId}
+            onSelectId={(id) => {
+              setSelectedCharId(id);
+              setRomanceFeedback(null);
+            }}
             onAddCharacter={(character: CharacterSheet) =>
               persist({ ...activeChronicle, characters: [...activeChronicle.characters, character] })
             }
@@ -519,7 +1010,38 @@ export default function App() {
                 characters: activeChronicle.characters.map((c) => (c.id === character.id ? character : c)),
               })
             }
+            onOpenPoster={(charId) => {
+              setSelectedPosterId(charId);
+              setTab('carteles');
+            }}
+            onTriggerCrewMoment={handleTriggerCrewMoment}
+            onAcceptCrewDestination={handleAcceptCrewDestination}
+            onRomanceAction={handleRomanceAction}
+            romanceFeedback={romanceFeedback}
           />
+        )}
+
+        {(tab === 'biblia' || tab === 'linea-temporal') && (
+          <div className="mb-6 flex items-center gap-2 border-b border-[#D5CBB7] pb-3">
+            <button
+              type="button"
+              onClick={() => setTab('biblia')}
+              className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                tab === 'biblia' ? 'bg-[#143652] text-[#FBF8F1]' : 'bg-[#EDE5D5] text-[#565B63] hover:text-[#1A1C20]'
+              }`}
+            >
+              Bitácora
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('linea-temporal')}
+              className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                tab === 'linea-temporal' ? 'bg-[#143652] text-[#FBF8F1]' : 'bg-[#EDE5D5] text-[#565B63] hover:text-[#1A1C20]'
+              }`}
+            >
+              Cronología
+            </button>
+          </div>
         )}
 
         {tab === 'biblia' && (
@@ -573,6 +1095,8 @@ export default function App() {
           />
         )}
       </main>
+
+      <Extras chronicle={activeChronicle} onUpdate={persist} />
 
       <TimeSkipModal
         isOpen={isTimeSkipOpen}

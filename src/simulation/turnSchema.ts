@@ -145,16 +145,18 @@ const ATTRIBUTE_NUMBER_MAP = {
 
 /**
  * Compact full-feature JSON Schema for Gemini Interactions API structured output:
- * Keeps a compact DFA state budget while mapping 1-to-1 to One Piece domain systems
- * (Devil Fruits, Haki, Bounties, Berries, Crews).
+ * Keeps a compact DFA state budget (enum constraints are enforced strictly in
+ * validateTurnUpdatePayload and guided via SYSTEM_INSTRUCTION) while mapping
+ * 1-to-1 to One Piece domain systems (Devil Fruits, Haki, Bounties, Berries,
+ * Crews, Combat).
  */
 export const TURN_UPDATE_RESPONSE_SCHEMA = {
   type: 'object',
   properties: {
     isAuthorityOrder: { type: 'boolean' },
     sceneTitle: { type: 'string' },
-    sceneType: { type: 'string', enum: [...VALID_SCENE_TYPES] },
-    sceneFormat: { type: 'string', enum: [...VALID_SCENE_FORMATS] },
+    sceneType: { type: 'string' },
+    sceneFormat: { type: 'string' },
     location: { type: 'string' },
     narrative: { type: 'array', items: { type: 'string' } },
     lines: {
@@ -191,9 +193,9 @@ export const TURN_UPDATE_RESPONSE_SCHEMA = {
         properties: {
           id: { type: 'string' },
           label: { type: 'string' },
-          intent: { type: 'string', enum: [...VALID_SCENE_TYPES] },
-          risk: { type: 'string', enum: [...VALID_RISKS] },
-          attribute: { type: 'string', enum: [...VALID_ATTRIBUTES] },
+          intent: { type: 'string' },
+          risk: { type: 'string' },
+          attribute: { type: 'string' },
           advanceMonths: { type: 'integer' },
           requiresRoll: { type: 'boolean' },
         },
@@ -216,14 +218,14 @@ export const TURN_UPDATE_RESPONSE_SCHEMA = {
         setMaxStamina: { type: 'number' },
         setBerries: { type: 'number' },
         setBounty: { type: 'number' },
-        wantedStatus: { type: 'string', enum: [...VALID_WANTED_STATUS] },
+        wantedStatus: { type: 'string' },
         alias: { type: 'string' },
         crewName: { type: 'string' },
         shipName: { type: 'string' },
         seaRegion: { type: 'string' },
         reputation: { type: 'string' },
         location: { type: 'string' },
-        status: { type: 'string', enum: [...VALID_CHAR_STATUS] },
+        status: { type: 'string' },
         inventoryAdd: { type: 'array', items: { type: 'string' } },
         inventoryRemove: { type: 'array', items: { type: 'string' } },
         techniqueAdd: { type: 'array', items: { type: 'string' } },
@@ -235,7 +237,7 @@ export const TURN_UPDATE_RESPONSE_SCHEMA = {
             type: 'object',
             properties: {
               name: { type: 'string' },
-              severity: { type: 'string', enum: [...VALID_INJURY_SEVERITY] },
+              severity: { type: 'string' },
               effect: { type: 'string' },
               monthsRemaining: { type: 'integer' },
             },
@@ -247,7 +249,7 @@ export const TURN_UPDATE_RESPONSE_SCHEMA = {
           properties: {
             hasFruit: { type: 'boolean' },
             name: { type: 'string' },
-            type: { type: 'string', enum: [...VALID_FRUIT_TYPES] },
+            type: { type: 'string' },
             masteryDelta: { type: 'number' },
             setMastery: { type: 'number' },
             awakened: { type: 'boolean' },
@@ -291,7 +293,7 @@ export const TURN_UPDATE_RESPONSE_SCHEMA = {
           characterId: { type: 'string' },
           characterName: { type: 'string' },
           arcNote: { type: 'string' },
-          status: { type: 'string', enum: [...VALID_CHAR_STATUS] },
+          status: { type: 'string' },
           location: { type: 'string' },
           isCrewMember: { type: 'boolean' },
           crewRole: { type: 'string' },
@@ -305,24 +307,12 @@ export const TURN_UPDATE_RESPONSE_SCHEMA = {
         type: 'object',
         properties: {
           name: { type: 'string' },
-          role: {
-            type: 'string',
-            enum: [
-              'Tripulación',
-              'Familia',
-              'Aliado',
-              'Rival',
-              'Mentor',
-              'Neutral',
-              'Marina / Gobierno',
-              'Antagonista',
-            ],
-          },
+          role: { type: 'string' },
           approxAge: { type: 'number' },
           origin: { type: 'string' },
           bounty: { type: 'number' },
           devilFruitName: { type: 'string' },
-          devilFruitType: { type: 'string', enum: [...VALID_FRUIT_TYPES_OR_UNKNOWN] },
+          devilFruitType: { type: 'string' },
           hakiSummary: { type: 'string' },
           hiddenAgenda: { type: 'string' },
           initialRelationScore: { type: 'number' },
@@ -343,10 +333,10 @@ export const TURN_UPDATE_RESPONSE_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          category: { type: 'string', enum: [...VALID_BIBLE_CATEGORIES] },
+          category: { type: 'string' },
           title: { type: 'string' },
           content: { type: 'string' },
-          reliability: { type: 'string', enum: [...VALID_RELIABILITY] },
+          reliability: { type: 'string' },
         },
         required: ['category', 'title', 'content'],
       },
@@ -357,7 +347,7 @@ export const TURN_UPDATE_RESPONSE_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          category: { type: 'string', enum: [...VALID_MISSION_CATEGORIES] },
+          category: { type: 'string' },
           title: { type: 'string' },
           summary: { type: 'string' },
           issuerOrCreditor: { type: 'string' },
@@ -373,7 +363,7 @@ export const TURN_UPDATE_RESPONSE_SCHEMA = {
         properties: {
           missionId: { type: 'string' },
           title: { type: 'string' },
-          status: { type: 'string', enum: [...VALID_MISSION_STATUS] },
+          status: { type: 'string' },
           progressNote: { type: 'string' },
         },
       },
@@ -385,8 +375,8 @@ export const TURN_UPDATE_RESPONSE_SCHEMA = {
         power: { type: 'integer' },
         count: { type: 'integer' },
         haki: { type: 'boolean' },
-        fruit: { type: 'string', enum: ['ninguna', 'logia', 'goma', 'paramecia'] },
-        terrain: { type: 'string', enum: ['Cubierta', 'Orilla del mar', 'Lluvia', 'Ciudad', 'Zona con kairoseki'] },
+        fruit: { type: 'string' },
+        terrain: { type: 'string' },
         war: { type: 'boolean' },
       },
       required: ['name', 'power', 'count', 'haki', 'fruit', 'terrain', 'war'],
@@ -399,7 +389,7 @@ export const TURN_UPDATE_RESPONSE_SCHEMA = {
           region: { type: 'string' },
           headline: { type: 'string' },
           detail: { type: 'string' },
-          visibility: { type: 'string', enum: [...VALID_PULSE_VISIBILITY] },
+          visibility: { type: 'string' },
         },
         required: ['region', 'headline', 'detail', 'visibility'],
       },
@@ -412,7 +402,7 @@ export const TURN_UPDATE_RESPONSE_SCHEMA = {
           title: { type: 'string' },
           region: { type: 'string' },
           summary: { type: 'string' },
-          status: { type: 'string', enum: [...VALID_HIDDEN_EVENT_STATUS] },
+          status: { type: 'string' },
         },
         required: ['title', 'region', 'summary'],
       },
@@ -436,7 +426,7 @@ export const TURN_UPDATE_RESPONSE_SCHEMA = {
         type: 'object',
         properties: {
           name: { type: 'string' },
-          kind: { type: 'string', enum: [...VALID_ORG_KINDS] },
+          kind: { type: 'string' },
           ideology: { type: 'string' },
           longTermGoal: { type: 'string' },
           reputationScore: { type: 'number' },
@@ -462,8 +452,8 @@ export const TURN_UPDATE_RESPONSE_SCHEMA = {
         type: 'object',
         properties: {
           title: { type: 'string' },
-          origin: { type: 'string', enum: [...VALID_ARC_ORIGINS] },
-          arcType: { type: 'string', enum: [...VALID_ARC_TYPES] },
+          origin: { type: 'string' },
+          arcType: { type: 'string' },
           centralConflict: { type: 'string' },
           stakes: { type: 'string' },
           opposingForce: { type: 'string' },
@@ -478,8 +468,8 @@ export const TURN_UPDATE_RESPONSE_SCHEMA = {
         properties: {
           arcId: { type: 'string' },
           title: { type: 'string' },
-          status: { type: 'string', enum: [...VALID_ARC_STATUS] },
-          phase: { type: 'string', enum: [...VALID_ARC_PHASES] },
+          status: { type: 'string' },
+          phase: { type: 'string' },
           divergenceNote: { type: 'string' },
         },
       },
@@ -596,6 +586,55 @@ function validateOptionalEnum(
   if (obj[key] !== undefined && !isEnumValue(obj[key], allowed)) {
     errors.push(`${path}.${key}: valor inválido "${String(obj[key])}" (permitidos: ${allowed.join('|')}).`);
   }
+}
+
+const CHARACTER_STATUS_ALIASES: Record<string, (typeof VALID_CHAR_STATUS)[number]> = {
+  vivo: 'Vivo',
+  viva: 'Vivo',
+  activo: 'Vivo',
+  activa: 'Vivo',
+  alive: 'Vivo',
+  'con vida': 'Vivo',
+  restaurado: 'Vivo',
+  restaurada: 'Vivo',
+  resucitado: 'Vivo',
+  resucitada: 'Vivo',
+  sano: 'Vivo',
+  sana: 'Vivo',
+  desaparecido: 'Desaparecido',
+  desaparecida: 'Desaparecido',
+  perdido: 'Desaparecido',
+  perdida: 'Desaparecido',
+  missing: 'Desaparecido',
+  'herido grave': 'Herido grave',
+  'herida grave': 'Herido grave',
+  herido: 'Herido grave',
+  herida: 'Herido grave',
+  malherido: 'Herido grave',
+  malherida: 'Herido grave',
+  'gravemente herido': 'Herido grave',
+  capturado: 'Capturado',
+  capturada: 'Capturado',
+  detenido: 'Capturado',
+  detenida: 'Capturado',
+  preso: 'Capturado',
+  presa: 'Capturado',
+  fallecido: 'Fallecido',
+  fallecida: 'Fallecido',
+  muerto: 'Fallecido',
+  muerta: 'Fallecido',
+  caido: 'Fallecido',
+  'caído': 'Fallecido',
+  caida: 'Fallecido',
+  'caída': 'Fallecido',
+  dead: 'Fallecido',
+};
+
+function normalizeCharacterStatus(obj: Record<string, unknown>, key = 'status'): void {
+  const val = obj[key];
+  if (typeof val !== 'string') return;
+  const mapped = CHARACTER_STATUS_ALIASES[val.trim().toLowerCase()];
+  if (mapped) obj[key] = mapped;
 }
 
 function validateNumberMap(v: unknown, allowedKeys: readonly string[], path: string, errors: string[]): void {
@@ -742,6 +781,7 @@ export function validateTurnUpdatePayload(raw: unknown): TurnValidationResult {
       validateOptionalString(pd, 'seaRegion', 'protagonistDelta', errors);
       validateOptionalString(pd, 'reputation', 'protagonistDelta', errors);
       validateOptionalString(pd, 'location', 'protagonistDelta', errors);
+      normalizeCharacterStatus(pd, 'status');
       validateOptionalEnum(pd, 'status', VALID_CHAR_STATUS, 'protagonistDelta', errors);
       validateStringArray(pd.inventoryAdd, 'protagonistDelta.inventoryAdd', errors);
       validateStringArray(pd.inventoryRemove, 'protagonistDelta.inventoryRemove', errors);
@@ -840,6 +880,7 @@ export function validateTurnUpdatePayload(raw: unknown): TurnValidationResult {
     validateOptionalString(item, 'philosophy', path, errors);
     validateOptionalString(item, 'strategyNote', path, errors);
     validateOptionalString(item, 'location', path, errors);
+    normalizeCharacterStatus(item, 'status');
     validateOptionalEnum(item, 'status', VALID_CHAR_STATUS, path, errors);
     validateOptionalBoolean(item, 'isCrewMember', path, errors);
     validateOptionalString(item, 'crewRole', path, errors);
@@ -951,6 +992,8 @@ export function validateTurnUpdatePayload(raw: unknown): TurnValidationResult {
     validateOptionalNumber(item, 'bounty', path, errors);
     validateOptionalString(item, 'devilFruitName', path, errors);
     validateOptionalString(item, 'hakiSummary', path, errors);
+    normalizeCharacterStatus(item, 'status');
+    validateOptionalEnum(item, 'status', VALID_CHAR_STATUS, path, errors);
   });
 
   validateStringArray(raw.revealSecretTitles, 'revealSecretTitles', errors);

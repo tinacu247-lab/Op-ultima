@@ -119,9 +119,14 @@ export function TimelineView({ chronicle, onOpenTimeSkip }: TimelineViewProps) {
       {/* Autonomous world pulses (Periódico Mundial / Gaviota) */}
       {(chronicle.worldPulses ?? []).length > 0 && (
         <section className="space-y-3 pb-6 border-b border-[#D5CBB7]">
-          <h2 className="font-serif text-lg font-semibold text-[#1A1C20]">
-            Periódico Mundial y rumores del mar
-          </h2>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-serif text-lg font-semibold text-[#1A1C20]">
+              Periódico Mundial y rumores del mar
+            </h2>
+            <span className="font-mono text-xs tabular-nums text-[#7A7265]">
+              {(chronicle.worldEvents ?? []).length} acontecimientos registrados · {(chronicle.newspaperArticles ?? []).length} publicados
+            </span>
+          </div>
           <div className="divide-y divide-[#E2D9C7]">
             {(chronicle.worldPulses ?? [])
               .filter((wp) => wp.visibility !== 'oculto' || showOffscreen)
@@ -131,6 +136,7 @@ export function TimelineView({ chronicle, onOpenTimeSkip }: TimelineViewProps) {
                 <article key={wp.id} className="py-3 space-y-1">
                   <p className="text-xs font-mono tabular-nums text-[#7A7265]">
                     Año {wp.date.year}, Mes {wp.date.month} · {wp.region}
+                    {wp.eventId ? ` · Evento ${wp.eventId}` : ''}
                     {wp.visibility === 'oculto'
                       ? ' · Oculto'
                       : wp.visibility === 'rumor'

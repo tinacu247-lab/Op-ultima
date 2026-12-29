@@ -24,6 +24,9 @@ import {
   getCanonCharacterLocationForPhase,
   getTimelinePreset,
 } from './characterCreation';
+import { applyBountyUpdate, syncBountyConsistency } from './bountySystem';
+import { recordAndProcessWorldEvent } from './livingWorld';
+import { migrateChronicle } from './migration';
 
 export interface ProgressionCaps {
   maxHakiDelta: number;
@@ -39,7 +42,7 @@ export function getProgressionCaps(
   sceneType: SceneType,
 ): ProgressionCaps {
   const speed = powerProgression === 'lenta' ? 0.6 : powerProgression === 'prodigio' ? 1.65 : 1.0;
-  const elapsedFactor = Math.max(1, 1 + Math.min(12, Math.max(0, advanceMonths)) * 0.65);
+  const elapsedFactor = Math.max(1, 1 + Math.min(24, Math.max(0, advanceMonths)) * 0.65);
   const isIntense =
     sceneType === 'Entrenamiento' ||
     sceneType === 'Combate' ||
@@ -171,11 +174,123 @@ export function getMasteryBonus(haki: HakiMastery, devilFruit: DevilFruitState):
   let bonus = 0;
   if (haki.kenbunshoku >= 20 || haki.busoshoku >= 20) bonus += 1;
   if (haki.kenbunshoku >= 50 || haki.busoshoku >= 50) bonus += 1;
+  if (haki.kenbunshoku >= 100 || haki.busoshoku >= 100) bonus += 1;
+  if (haki.kenbunshoku >= 150 || haki.busoshoku >= 150) bonus += 1;
+  if (haki.kenbunshoku >= 200 || haki.busoshoku >= 200) bonus += 1;
   if (haki.haoshokuCoating || haki.internalDestruction || haki.futureSight) bonus += 2;
   else if (haki.haoshoku && haki.haoshokuLevel >= 30) bonus += 1;
+  if (haki.haoshoku && haki.haoshokuLevel >= 120) bonus += 1;
+  if (haki.haoshoku && haki.haoshokuLevel >= 180) bonus += 1;
   if (devilFruit.hasFruit && devilFruit.mastery >= 40) bonus += 1;
   if (devilFruit.hasFruit && devilFruit.awakened) bonus += 2;
-  return Math.min(6, bonus);
+  if (devilFruit.hasFruit && devilFruit.mastery >= 130) bonus += 1;
+  if (devilFruit.hasFruit && devilFruit.mastery >= 180) bonus += 1;
+  return bonus;
+}
+
+/** Escala narrativa sin techo artificial: permite superar 100+ en jugador, rivales y leyendas. */
+export function getPowerTierLabel(power: number): string {
+  if (power >= 220) return 'Leyenda Absoluta';
+  if (power >= 150) return 'Trascendente (Mítico)';
+  if (power >= 120) return 'Cumbre de la Era';
+  if (power >= 95) return 'Nivel Emperador / Almirante';
+  if (power >= 75) return 'Comandante de Élite';
+  if (power >= 55) return 'Supernova / Vicealmirante';
+  if (power >= 35) return 'Veterano de Grand Line';
+  if (power >= 20) return 'Promesa de los Mares';
+  return 'Novato del Mar';
+}
+
+export function getHakiTierLabel(level: number, kind: 'obs' | 'arm' | 'rey'): string {
+  if (level <= 0) return 'Sin despertar';
+  if (kind === 'obs') {
+    if (level >= 180) return 'Horizonte Roto';
+    if (level >= 130) return 'Presencia Omnisciente';
+    if (level >= 100) return 'Clarividencia Suprema';
+    if (level >= 70) return 'Visión del Futuro';
+    if (level >= 40) return 'Lectura de Intención';
+    if (level >= 15) return 'Eco del Viento';
+    return 'Chispa sensorial';
+  }
+  if (kind === 'arm') {
+    if (level >= 180) return 'Escisión de Cielos';
+    if (level >= 130) return 'Voluntad de Hierro Negro';
+    if (level >= 100) return 'Ryuo Soberano';
+    if (level >= 75) return 'Destrucción Interna';
+    if (level >= 50) return 'Emisión (Ryuo)';
+    if (level >= 20) return 'Endurecimiento';
+    return 'Revestimiento inicial';
+  }
+  if (level >= 180) return 'Trono de la Era';
+  if (level >= 130) return 'Dominio de Emperador';
+  if (level >= 100) return 'Supremacía Real';
+  if (level >= 70) return 'Recubrimiento del Rey';
+  if (level >= 35) return 'Pulso Conquistador';
+  return 'Chispa de Rey';
+}
+
+export function getFruitTierLabel(mastery: number, awakened: boolean): string {
+  if (mastery >= 180) return 'Resonancia Mítica';
+  if (mastery >= 130) return 'Dominio Trascendente';
+  if (mastery >= 100) return awakened ? 'Despertar Absoluto' : 'Maestría Plena';
+  if (awakened || mastery >= 80) return 'Despertar';
+  if (mastery >= 50) return 'Técnicas Avanzadas';
+  if (mastery >= 20) return 'Control Fluido';
+  return 'Adaptación Inicial';
+}
+
+export interface UnlockedSkillMilestone {
+  domain: 'Observación' | 'Armadura' | 'Conquistador' | 'Fruta';
+  name: string;
+  tier: string;
+  effect: string;
+}
+
+export function getUnlockedSkillMilestones(
+  haki: HakiMastery,
+  devilFruit: DevilFruitState,
+): UnlockedSkillMilestone[] {
+  const list: UnlockedSkillMilestone[] = [];
+  if (haki.kenbunshoku >= 15) {
+    list.push({ domain: 'Observación', name: 'Eco de presencia', tier: 'I', effect: 'Detecta emboscadas y ataques a ciegas.' });
+  }
+  if (haki.futureSight || haki.kenbunshoku >= 70) {
+    list.push({ domain: 'Observación', name: 'Visión del futuro', tier: 'II', effect: 'Anticipa varios segundos del intercambio rival.' });
+  }
+  if (haki.kenbunshoku >= 120) {
+    list.push({ domain: 'Observación', name: 'Presencia omnisciente', tier: 'III', effect: 'Lee intenciones en toda la isla sin desgaste.' });
+  }
+  if (haki.busoshoku >= 20) {
+    list.push({ domain: 'Armadura', name: 'Endurecimiento negro', tier: 'I', effect: 'Impacta usuarios Logia y protege el cuerpo.' });
+  }
+  if (haki.emission || haki.busoshoku >= 50) {
+    list.push({ domain: 'Armadura', name: 'Emisión (Ryuo)', tier: 'II', effect: 'Proyecta Haki a distancia sin contacto físico.' });
+  }
+  if (haki.internalDestruction || haki.busoshoku >= 75) {
+    list.push({ domain: 'Armadura', name: 'Destrucción interna', tier: 'III', effect: 'Perfora defensas y armaduras desde el interior.' });
+  }
+  if (haki.busoshoku >= 120) {
+    list.push({ domain: 'Armadura', name: 'Acero de la voluntad', tier: 'IV', effect: 'Resiste golpes de escala Emperador sin ceder.' });
+  }
+  if (haki.haoshoku) {
+    list.push({ domain: 'Conquistador', name: 'Pulso del Rey', tier: 'I', effect: 'Doblega voluntades débiles en el campo.' });
+  }
+  if (haki.haoshoku && (haki.haoshokuCoating || haki.haoshokuLevel >= 70)) {
+    list.push({ domain: 'Conquistador', name: 'Recubrimiento supremo', tier: 'II', effect: 'Envuelve armas y puños con rayos carmesí.' });
+  }
+  if (haki.haoshoku && haki.haoshokuLevel >= 120) {
+    list.push({ domain: 'Conquistador', name: 'Cielo dividido', tier: 'III', effect: 'Un choque directo parte las nubes de la región.' });
+  }
+  if (devilFruit.hasFruit && devilFruit.mastery >= 40) {
+    list.push({ domain: 'Fruta', name: `Control creativo (${devilFruit.name || 'Fruta'})`, tier: 'I', effect: 'Combina forma y entorno con versatilidad.' });
+  }
+  if (devilFruit.hasFruit && devilFruit.awakened) {
+    list.push({ domain: 'Fruta', name: 'Despertar pleno', tier: 'II', effect: 'Expande el dominio sobre el entorno y multiplica la potencia.' });
+  }
+  if (devilFruit.hasFruit && devilFruit.mastery >= 130) {
+    list.push({ domain: 'Fruta', name: 'Resonancia mítica', tier: 'III', effect: 'Supera los límites conocidos del enciclopedia de Frutas.' });
+  }
+  return list;
 }
 
 export function getHakiSummary(haki: HakiMastery): string {
@@ -408,6 +523,7 @@ export function ensureChronicleDefaults(chronicle: Chronicle): Chronicle {
       hiddenAgendaVisibility: chronicle.rules?.hiddenAgendaVisibility ?? 'oculta',
       diceMode: chronicle.rules?.diceMode ?? 'dificiles',
       responseSpeed: chronicle.rules?.responseSpeed ?? 'equilibrado',
+      freeMode: chronicle.rules?.freeMode ?? false,
     },
     protagonist: {
       ...chronicle.protagonist,
@@ -474,7 +590,7 @@ export function applyTurnUpdate(
       const value = delta.setAttributes[key];
       if (typeof value === 'number' && Number.isFinite(value)) {
         const before = nextAttrs[key];
-        nextAttrs[key] = clamp(Math.round(value), 1, 100);
+        nextAttrs[key] = Math.max(1, Math.round(value));
         if (nextAttrs[key] !== before) {
           autoConsequences.push(`${ATTRIBUTE_LABELS[key]} = ${nextAttrs[key]}`);
         }
@@ -488,7 +604,7 @@ export function applyTurnUpdate(
           ? Math.round(change)
           : clamp(Math.round(change), -caps.maxAttributeDelta, caps.maxAttributeDelta);
         const before = nextAttrs[key];
-        nextAttrs[key] = clamp(before + clampedChange, 1, isGodMode ? 100 : 20);
+        nextAttrs[key] = Math.max(1, before + clampedChange);
         if (nextAttrs[key] !== before) {
           const diff = nextAttrs[key] - before;
           autoConsequences.push(`${ATTRIBUTE_LABELS[key]} ${diff > 0 ? `+${diff}` : diff}`);
@@ -510,10 +626,10 @@ export function applyTurnUpdate(
     if (df.description) nextFruit.description = df.description;
     if (df.weaknesses) nextFruit.weaknesses = df.weaknesses;
     if (isGodMode && typeof df.setMastery === 'number') {
-      nextFruit.mastery = clamp(Math.round(df.setMastery), 0, 100);
+      nextFruit.mastery = Math.max(0, Math.round(df.setMastery));
     } else if (typeof df.masteryDelta === 'number' && (!failedRoll || isGodMode)) {
-      const maxD = isGodMode ? 100 : caps.maxFruitMasteryDelta;
-      nextFruit.mastery = clamp(nextFruit.mastery + clamp(Math.round(df.masteryDelta), -10, maxD), 0, 100);
+      const maxD = isGodMode ? 1000 : caps.maxFruitMasteryDelta;
+      nextFruit.mastery = Math.max(0, nextFruit.mastery + clamp(Math.round(df.masteryDelta), -10, maxD));
     }
     if (typeof df.awakened === 'boolean' && (isGodMode || nextFruit.mastery >= 80 || !df.awakened)) {
       if (df.awakened && !nextFruit.awakened) {
@@ -523,16 +639,16 @@ export function applyTurnUpdate(
     }
   }
 
-  // Haki
+  // Haki — sin techo máximo (supera 100+ con entrenamiento, combates o Modo Dios)
   const nextHaki: HakiMastery = { ...chronicle.protagonist.haki };
   if (delta?.hakiChanges) {
     const hk = delta.hakiChanges;
-    const maxH = isGodMode ? 100 : failedRoll ? Math.min(2, caps.maxHakiDelta) : caps.maxHakiDelta;
+    const maxH = isGodMode ? 1000 : failedRoll ? Math.min(2, caps.maxHakiDelta) : caps.maxHakiDelta;
     if (typeof hk.kenbunshokuDelta === 'number') {
-      nextHaki.kenbunshoku = clamp(nextHaki.kenbunshoku + clamp(Math.round(hk.kenbunshokuDelta), -5, maxH), 0, 100);
+      nextHaki.kenbunshoku = Math.max(0, nextHaki.kenbunshoku + clamp(Math.round(hk.kenbunshokuDelta), -5, maxH));
     }
     if (typeof hk.busoshokuDelta === 'number') {
-      nextHaki.busoshoku = clamp(nextHaki.busoshoku + clamp(Math.round(hk.busoshokuDelta), -5, maxH), 0, 100);
+      nextHaki.busoshoku = Math.max(0, nextHaki.busoshoku + clamp(Math.round(hk.busoshokuDelta), -5, maxH));
     }
     if (typeof hk.haoshoku === 'boolean' && (isGodMode || hk.haoshoku)) {
       if (hk.haoshoku && !nextHaki.haoshoku) {
@@ -541,7 +657,7 @@ export function applyTurnUpdate(
       nextHaki.haoshoku = hk.haoshoku;
     }
     if (typeof hk.haoshokuLevelDelta === 'number' && nextHaki.haoshoku) {
-      nextHaki.haoshokuLevel = clamp(nextHaki.haoshokuLevel + clamp(Math.round(hk.haoshokuLevelDelta), -5, maxH), 0, 100);
+      nextHaki.haoshokuLevel = Math.max(0, nextHaki.haoshokuLevel + clamp(Math.round(hk.haoshokuLevelDelta), -5, maxH));
     }
     if (hk.futureSight && (isGodMode || nextHaki.kenbunshoku >= 70)) nextHaki.futureSight = true;
     if (hk.emission && (isGodMode || nextHaki.busoshoku >= 50)) nextHaki.emission = true;
@@ -1220,7 +1336,7 @@ export function applyTurnUpdate(
     ? [...(chronicle.processedTurnIds ?? []), options.turnId].slice(-100)
     : chronicle.processedTurnIds ?? [];
 
-  return {
+  let resultChronicle: Chronicle = {
     ...chronicle,
     updatedAt: new Date().toISOString(),
     currentDate: nextDate,
@@ -1241,6 +1357,121 @@ export function applyTurnUpdate(
     timeline: [...chronicle.timeline, nextEvent],
     scenes: [...chronicle.scenes, nextScene],
   };
+
+  // Keep bountyRecords as single source of truth with immutable history
+  const bountyChangedEntries: Array<{ characterId: string; newBounty: number; reason: string; wantedCondition?: typeof nextWanted }> = [];
+  const prevPc = chronicle.characters.find((c) => c.isProtagonist);
+  if (prevPc && nextBounty !== chronicle.protagonist.bounty) {
+    bountyChangedEntries.push({
+      characterId: prevPc.id,
+      newBounty: nextBounty,
+      reason: update.eventTitle
+        ? `${update.eventTitle}: ${update.eventSummary.slice(0, 140)}`
+        : 'Actualización de recompensa tras los sucesos de la travesía.',
+      wantedCondition: nextWanted,
+    });
+  }
+  if (update.characterArcUpdates?.length) {
+    for (const au of update.characterArcUpdates) {
+      if (typeof au.bounty !== 'number') continue;
+      const match = nextCharacters.find(
+        (c) =>
+          (au.characterId && c.id === au.characterId) ||
+          (au.characterName && c.name.toLowerCase() === au.characterName.toLowerCase()),
+      );
+      if (!match || match.isProtagonist) continue;
+      const oldChar = chronicle.characters.find((c) => c.id === match.id);
+      const safeNew = Math.max(0, Math.round(au.bounty));
+      if (!oldChar || oldChar.bounty !== safeNew) {
+        bountyChangedEntries.push({
+          characterId: match.id,
+          newBounty: safeNew,
+          reason: au.arcNote || `${update.eventTitle} (${nextLocation}).`,
+        });
+      }
+    }
+  }
+  if (isGodMode && Array.isArray(update.npcStatBuffs)) {
+    for (const buff of update.npcStatBuffs) {
+      if (typeof buff.bounty !== 'number') continue;
+      const match = nextCharacters.find(
+        (c) =>
+          (buff.characterId && c.id === buff.characterId) ||
+          (buff.characterName && c.name.toLowerCase() === buff.characterName.toLowerCase()),
+      );
+      if (!match) continue;
+      const oldChar = chronicle.characters.find((c) => c.id === match.id);
+      const safeNew = Math.max(0, Math.round(buff.bounty));
+      if (!oldChar || oldChar.bounty !== safeNew) {
+        bountyChangedEntries.push({
+          characterId: match.id,
+          newBounty: safeNew,
+          reason: buff.note || 'Ajuste de recompensa por orden de autoridad.',
+        });
+      }
+    }
+  }
+
+  // Register player-caused major events into worldEvents & newspaper when worthy
+  const pcBountyChanged = nextBounty !== chronicle.protagonist.bounty;
+  const isMajorPlayerEvent =
+    pcBountyChanged ||
+    update.sceneType === 'Clímax' ||
+    (update.sceneType === 'Combate' && !isGodMode) ||
+    (update.arcUpdates?.some((a) => Boolean(a.divergenceNote)) ?? false) ||
+    (update.characterArcUpdates?.some((a) => a.isCrewMember === true) ?? false);
+
+  let registeredEventId: string | undefined;
+  if (isMajorPlayerEvent && update.eventTitle?.trim()) {
+    const actorIds = nextScene.presentCharacterIds.filter((id) =>
+      nextCharacters.some((c) => c.id === id),
+    );
+    const actorNames = actorIds
+      .map((id) => nextCharacters.find((c) => c.id === id)?.name)
+      .filter((n): n is string => Boolean(n));
+    const category = pcBountyChanged
+      ? 'recompensas'
+      : update.sceneType === 'Clímax'
+        ? 'piratas'
+        : 'rivales';
+    const importance =
+      nextBounty >= 100_000_000 || (update.arcUpdates?.some((a) => Boolean(a.divergenceNote)) ?? false)
+        ? 'mundial'
+        : update.sceneType === 'Clímax' || pcBountyChanged
+          ? 'regional'
+          : 'local';
+
+    const evResult = recordAndProcessWorldEvent(resultChronicle, {
+      date: nextDate,
+      region: nextProtagonist.seaRegion || 'Grand Line',
+      location: nextLocation,
+      category,
+      importance,
+      title: update.eventTitle.trim(),
+      summary: update.eventSummary.trim() || update.eventTitle.trim(),
+      actorIds,
+      actorNames,
+      involvesProtagonist: true,
+      isPublicWorthy: pcBountyChanged || update.sceneType === 'Clímax' || importance === 'mundial',
+      sourceType: 'turno_jugador',
+      reliabilityOverride: 'confirmado',
+    });
+    resultChronicle = evResult.chronicle;
+    registeredEventId = evResult.event.id;
+  }
+
+  for (const item of bountyChangedEntries) {
+    resultChronicle = applyBountyUpdate(resultChronicle, {
+      characterId: item.characterId,
+      newBounty: item.newBounty,
+      reason: item.reason,
+      date: nextDate,
+      eventId: registeredEventId,
+      wantedCondition: item.wantedCondition,
+    });
+  }
+
+  return syncBountyConsistency(resultChronicle);
 }
 
 export function createChronicleFromDraft(draft: CharacterDraft): Chronicle {
@@ -1266,7 +1497,7 @@ export function createChronicleFromDraft(draft: CharacterDraft): Chronicle {
         hasFruit: true,
         name: draft.devilFruitName.trim(),
         type: draft.devilFruitType === 'Ninguna' ? 'Paramecia' : draft.devilFruitType,
-        mastery: clamp(Math.round(draft.devilFruitMastery || 10), 0, 100),
+        mastery: Math.max(0, Math.round(draft.devilFruitMastery || 10)),
         awakened: false,
         knownByProtagonist: true,
         description: draft.devilFruitDesc.trim() || 'Poder aún en exploración.',
@@ -1276,22 +1507,21 @@ export function createChronicleFromDraft(draft: CharacterDraft): Chronicle {
       }
     : { ...DEFAULT_DEVIL_FRUIT };
 
-  // Haki — strictly what the player configured; never auto-grant Haoshoku or advanced forms
+  // Haki — strictly what the player configured; sin techo artificial de 100
   const hasConqueror = draft.haoshokuChoice === 'despierto' || draft.haoshokuChoice === 'latente';
   const haki: HakiMastery = {
-    kenbunshoku: clamp(Math.round(draft.kenbunshokuLevel || 0), 0, 100),
+    kenbunshoku: Math.max(0, Math.round(draft.kenbunshokuLevel || 0)),
     futureSight: Boolean(draft.futureSight && (draft.kenbunshokuLevel || 0) >= 60),
-    busoshoku: clamp(Math.round(draft.busoshokuLevel || 0), 0, 100),
+    busoshoku: Math.max(0, Math.round(draft.busoshokuLevel || 0)),
     emission: Boolean(draft.emission && (draft.busoshokuLevel || 0) >= 40),
     internalDestruction: Boolean(draft.internalDestruction && (draft.busoshokuLevel || 0) >= 65),
     haoshoku: hasConqueror,
     haoshokuLevel: hasConqueror
-      ? clamp(
+      ? Math.max(
+          0,
           Math.round(
             draft.haoshokuLevel || (draft.haoshokuChoice === 'latente' ? 5 : 20),
           ),
-          0,
-          100,
         )
       : 0,
     haoshokuCoating: Boolean(
@@ -1862,5 +2092,5 @@ export function parseImportedChronicle(rawJson: string): Chronicle {
   ) {
     throw new Error('El archivo no tiene la estructura de una crónica de Bitácora del Gran Azul.');
   }
-  return ensureChronicleDefaults(parsed as Chronicle);
+  return migrateChronicle(ensureChronicleDefaults(parsed as Chronicle));
 }

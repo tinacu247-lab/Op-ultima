@@ -1,8 +1,10 @@
 import { STARTING_NPCS } from '../simulation/world';
 import { ISLANDS, findIsland, knownPlaces } from '../simulation/islands';
 import { CombatPanel } from './CombatPanel';
+import { WantedPosterCard } from './WantedPosterCard';
+import { RELIABILITY_LABELS } from '../simulation/newspaper';
 import type { CharacterSheet, Chronicle } from '../simulation/types';
-import { formatBounty, formatBerries, formatShortDate } from '../simulation/engine';
+import { formatBerries, formatShortDate } from '../simulation/engine';
 
 const UPGRADES: Array<[string, number]> = [
   ['Casco reforzado', 2_000_000], ['Cañones', 1_500_000], ['Cocina', 500_000], ['Enfermería', 800_000],
@@ -17,16 +19,31 @@ interface Props {
   onUpdate: (next: Chronicle) => void;
   onTravel: (island: string) => void;
   onExplore: (action: string, discovery?: string) => void;
+  onOpenNewspaper?: () => void;
+  onOpenPosters?: (characterId?: string) => void;
+  onOpenMap?: () => void;
 }
 
-export function AdventureView({ chronicle, busy, onUpdate, onTravel, onExplore }: Props) {
+export function AdventureView({
+  chronicle,
+  busy,
+  onUpdate,
+  onTravel,
+  onExplore,
+  onOpenNewspaper,
+  onOpenPosters,
+  onOpenMap,
+}: Props) {
   const p = chronicle.protagonist;
   const hero = chronicle.characters.find((c) => c.isProtagonist);
   const island = findIsland(p.location);
   const known = island ? knownPlaces(island, chronicle.discovered) : [];
   const hidden = island?.places.find((x) => !known.includes(x));
   const upgrades = chronicle.shipUpgrades ?? [];
-  const news = (chronicle.worldPulses ?? []).filter((w) => w.visibility !== 'oculto').slice(-4).reverse();
+  const articles = [...(chronicle.newspaperArticles ?? [])]
+    .filter((a) => a.publicationStatus === 'publicado')
+    .slice(-4)
+    .reverse();
   const crew = chronicle.characters.filter((c) => c.isCrewMember && !c.isProtagonist);
   const bonds = [...(hero?.relationships ?? [])].sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
   const setRole = (member: CharacterSheet, crewRole: string) =>
@@ -36,8 +53,16 @@ export function AdventureView({ chronicle, busy, onUpdate, onTravel, onExplore }
     <div className="grid gap-5 md:grid-cols-2">
       {island && (
         <section className={`md:col-span-2 ${card}`}>
-          <h2 className="font-serif text-xl font-semibold">Explorar {island.name}</h2>
-          <p className="text-sm mb-3">{island.identity}</p>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
+            <h2 className="font-serif text-xl font-semibold">Explorar {island.name}</h2>
+            <span className="font-mono text-xs tabular-nums text-[#6E747E]">
+              Día {chronicle.worldDirector?.worldDay ?? 1} · Calor {chronicle.worldDirector?.islandHeat ?? 15}/100
+            </span>
+          </div>
+          <p className="text-sm mb-2">{island.identity}</p>
+          {chronicle.worldDirector?.lastTickNote && (
+            <p className="text-xs text-[#143652] mb-3">{chronicle.worldDirector.lastTickNote}</p>
+          )}
           <div className="flex flex-wrap gap-2">
             {known.map((place) => (
               <button key={place} type="button" className={btn} disabled={busy}
@@ -65,29 +90,74 @@ export function AdventureView({ chronicle, busy, onUpdate, onTravel, onExplore }
         {!(chronicle.npcs ?? STARTING_NPCS).some((n) => n.island === island?.name) && <p className="text-sm">No hay viajeros conocidos acá por ahora.</p>}
       </section>
       <CombatPanel chronicle={chronicle} onUpdate={onUpdate} />
-      <section className="rounded-lg border-4 border-[#7A5C2E] bg-[#EBD9AE] p-6 text-center font-serif text-[#3B2A12]">
-        <div className="text-5xl font-bold tracking-widest">SE BUSCA</div>
-        <div className="text-sm tracking-[0.3em]">VIVO O MUERTO</div>
-        <div className="my-4 text-7xl" aria-hidden="true">☠</div>
-        <div className="text-2xl font-bold uppercase">{hero?.name ?? chronicle.title}</div>
-        {p.alias && <div className="italic">«{p.alias}»</div>}
-        <div className="mt-2 text-3xl font-bold">{p.bounty > 0 ? formatBounty(p.bounty) : 'Sin recompensa'}</div>
+      <section className="space-y-2.5">
+        {hero && (
+          <div className="max-w-xs mx-auto">
+            <WantedPosterCard
+              character={hero}
+              bountyRecord={chronicle.bountyRecords?.[hero.id]}
+              portraits={chronicle.portraits}
+              onClick={onOpenPosters ? () => onOpenPosters(hero.id) : undefined}
+            />
+          </div>
+        )}
+        {onOpenPosters && (
+          <div className="text-center">
+            <button
+              type="button"
+              onClick={() => onOpenPosters(hero?.id)}
+              className="text-xs font-medium text-[#143652] hover:underline cursor-pointer"
+            >
+              Abrir galería de carteles de recompensa →
+            </button>
+          </div>
+        )}
       </section>
 
       <section className={card}>
-        <h2 className="font-serif text-xl font-bold border-b-4 border-double border-[#1A1C20] pb-1">Periódico Mundial</h2>
-        {news.length === 0 && <p className="mt-3 text-sm">Todavía no hay noticias. Jugá unos turnos.</p>}
-        {news.map((w) => (
-          <article key={w.id} className="mt-3">
-            <h3 className="font-serif font-semibold">{w.visibility === 'rumor' ? 'Rumor: ' : ''}{w.headline}</h3>
-            <p className="text-sm">{w.detail}</p>
-            <small className="text-[#505660]">{w.region} · {formatShortDate(w.date)}</small>
-          </article>
-        ))}
+        <div className="flex items-baseline justify-between gap-2 border-b-2 border-[#1A1C20] pb-1.5">
+          <h2 className="font-serif text-xl font-bold">Diario Económico Mundial</h2>
+          {onOpenNewspaper && (
+            <button
+              type="button"
+              onClick={onOpenNewspaper}
+              className="text-xs font-medium text-[#143652] hover:underline whitespace-nowrap cursor-pointer"
+            >
+              Leer edición completa →
+            </button>
+          )}
+        </div>
+        {articles.length === 0 && (
+          <p className="mt-3 text-sm text-[#565B63]">
+            Todavía no hay ediciones publicadas. Abrí el Periódico para avanzar el mundo.
+          </p>
+        )}
+        <div className="divide-y divide-[#E5DCCB]">
+          {articles.map((art) => (
+            <article key={art.id} className="py-3">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-[#7A7265]">
+                {RELIABILITY_LABELS[art.reliability]} · {art.region} · {formatShortDate(art.publishedDate)}
+              </p>
+              <h3 className="font-serif font-semibold text-[#1A1C20] mt-0.5">{art.headline}</h3>
+              <p className="text-sm text-[#565B63] mt-0.5 line-clamp-2">{art.body}</p>
+            </article>
+          ))}
+        </div>
       </section>
 
       <section className={card}>
-        <h2 className="font-serif text-xl font-semibold">Mapa del Grand Line</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
+          <h2 className="font-serif text-xl font-semibold">Mapa del Grand Line</h2>
+          {onOpenMap && (
+            <button
+              type="button"
+              onClick={onOpenMap}
+              className="text-xs font-medium text-[#143652] hover:underline cursor-pointer"
+            >
+              Abrir Mapa de calor y oportunidades →
+            </button>
+          )}
+        </div>
         <p className="text-xs mb-3">Estás en: {p.location}</p>
         <div className="flex flex-wrap gap-2">
           {ISLANDS.map(({ name, identity }) => (

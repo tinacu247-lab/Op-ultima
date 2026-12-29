@@ -6,7 +6,7 @@ import {
   parseAndValidateTurnJson,
 } from '../src/simulation/turnSchema';
 
-export const DEFAULT_NARRATOR_MODEL = 'gemini-3.5-flash-lite';
+export const DEFAULT_NARRATOR_MODEL = 'gemini-3.8-flash';
 export const MAX_GENERATION_ATTEMPTS = 3;
 
 export interface GenerationConfigSnapshot {

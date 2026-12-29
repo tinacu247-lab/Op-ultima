@@ -65,50 +65,75 @@ export function HakiFruitRadar({
     { label: 'Fruta', value: devilFruit.hasFruit ? devilFruit.mastery : 0 },
   ];
 
-  const size = compact ? 156 : 196;
+  const peak = Math.max(...axes.map((a) => a.value));
+  const maxScale = Math.max(100, Math.ceil(peak / 25) * 25);
+  const brokeLimit = peak > 100;
+
+  const size = compact ? 160 : 204;
   const cx = size / 2;
   const cy = size / 2;
-  const maxR = compact ? 46 : 60;
+  const maxR = compact ? 48 : 62;
 
-  const pointAt = (index: number, pct: number) => {
-    const angle = (-Math.PI / 2) + (index * Math.PI * 2) / axes.length;
-    const r = (Math.max(8, Math.min(100, pct)) / 100) * maxR;
+  const pointAt = (index: number, rawValue: number) => {
+    const angle = -Math.PI / 2 + (index * Math.PI * 2) / axes.length;
+    const pct = Math.max(0.08, Math.min(1, rawValue / maxScale));
+    const r = pct * maxR;
+    return [cx + Math.cos(angle) * r, cy + Math.sin(angle) * r] as const;
+  };
+
+  const labelAt = (index: number) => {
+    const angle = -Math.PI / 2 + (index * Math.PI * 2) / axes.length;
+    const r = maxR * 1.28;
     return [cx + Math.cos(angle) * r, cy + Math.sin(angle) * r] as const;
   };
 
   const gridRings = [0.33, 0.66, 1.0];
-  const polyPoints = axes
-    .map((a, i) => pointAt(i, a.value).join(','))
-    .join(' ');
+  const polyPoints = axes.map((a, i) => pointAt(i, a.value).join(',')).join(' ');
 
   return (
     <div className="flex flex-col items-center">
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Gráfico de dominio de Haki y Fruta del Diablo">
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        role="img"
+        aria-label="Gráfico de dominio de Haki y Fruta del Diablo"
+      >
         {gridRings.map((ring) => (
           <polygon
             key={ring}
-            points={axes.map((_, i) => pointAt(i, ring * 100).join(',')).join(' ')}
+            points={axes.map((_, i) => pointAt(i, ring * maxScale).join(',')).join(' ')}
             fill="none"
             stroke="#D6CBB7"
             strokeWidth="1"
           />
         ))}
+        {brokeLimit && (
+          <polygon
+            points={axes.map((_, i) => pointAt(i, 100).join(',')).join(' ')}
+            fill="none"
+            stroke="#A67628"
+            strokeWidth="1.2"
+            strokeDasharray="3 2"
+            opacity="0.85"
+          />
+        )}
         {axes.map((_, i) => {
-          const [x, y] = pointAt(i, 100);
+          const [x, y] = pointAt(i, maxScale);
           return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke="#E5DCCB" strokeWidth="1" />;
         })}
         <polygon
           points={polyPoints}
-          fill="rgba(20, 54, 82, 0.16)"
-          stroke="#143652"
-          strokeWidth="1.75"
+          fill={brokeLimit ? 'rgba(155, 34, 38, 0.14)' : 'rgba(20, 54, 82, 0.16)'}
+          stroke={brokeLimit ? '#9B2226' : '#143652'}
+          strokeWidth="1.8"
         />
         {axes.map((a, i) => {
           const [px, py] = pointAt(i, a.value);
-          const [lx, ly] = pointAt(i, 126);
+          const [lx, ly] = labelAt(i);
           return (
             <g key={a.label}>
-              <circle cx={px} cy={py} r="3" fill={a.value > 0 ? '#9B2226' : '#A67628'} />
+              <circle cx={px} cy={py} r="3.2" fill={a.value > 100 ? '#9B2226' : a.value > 0 ? '#143652' : '#A67628'} />
               <text
                 x={lx}
                 y={ly + 3}
@@ -122,6 +147,12 @@ export function HakiFruitRadar({
           );
         })}
       </svg>
+      {brokeLimit && (
+        <p className="text-[10px] font-mono text-[#9B2226] tabular-nums -mt-1">
+          Escala ampliada · techo de {maxScale}%
+        </p>
+      )}
     </div>
   );
 }
+

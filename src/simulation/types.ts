@@ -139,7 +139,10 @@ export type InfoReliability =
 
 export type ActiveTab =
   | 'aventura'
+  | 'mapa'
   | 'escena'
+  | 'periodico'
+  | 'carteles'
   | 'arcos'
   | 'misiones'
   | 'personajes'
@@ -267,6 +270,586 @@ export interface WorldPulse {
   detail: string;
   actorNames: string[];
   visibility: 'publico' | 'rumor' | 'oculto';
+  eventId?: string;
+  articleId?: string;
+}
+
+export type NewsCategory =
+  | 'piratas'
+  | 'recompensas'
+  | 'yonko'
+  | 'marina'
+  | 'gobierno'
+  | 'revolucionarios'
+  | 'reinos'
+  | 'guerra'
+  | 'desaparicion'
+  | 'alianza'
+  | 'canon'
+  | 'original'
+  | 'rivales';
+
+export type EventImportance = 'menor' | 'local' | 'regional' | 'mundial' | 'historico';
+
+export type PublicationState = 'sin_publicar' | 'pendiente' | 'publicado' | 'suprimido';
+
+export type PosterStatus =
+  | 'Sin recompensa'
+  | 'Activo'
+  | 'Congelado'
+  | 'Capturado'
+  | 'Fallecido'
+  | 'Cancelado';
+
+export type ThreatTier =
+  | 'Civil'
+  | 'Menor'
+  | 'Novato'
+  | 'Peligroso'
+  | 'Supernova'
+  | 'Comandante'
+  | 'Leyenda'
+  | 'Emperador';
+
+export interface WorldEventOutcome {
+  winnerId?: string;
+  loserId?: string;
+  loserStatus?: CharacterSheet['status'];
+  titleGranted?: { characterId: string; title: string; isYonkoSeat?: boolean; replacedId?: string };
+  bountyMultipliers?: Array<{ characterId: string; multiplier: number; minFloor?: number; reason: string }>;
+  reputationChanges?: Array<{ organizationId?: string; organizationName: string; delta: number; note: string }>;
+  locationChange?: Array<{ characterId: string; location: string }>;
+  memoryNote?: string;
+}
+
+export interface WorldEvent {
+  id: string;
+  date: StoryDate;
+  region: string;
+  location: string;
+  category: NewsCategory;
+  importance: EventImportance;
+  title: string;
+  summary: string;
+  actorIds: string[];
+  actorNames: string[];
+  organizationNames?: string[];
+  involvesProtagonist: boolean;
+  isPublicWorthy: boolean;
+  sourceType: 'simulacion_mundo' | 'turno_jugador' | 'canon' | 'migracion';
+  publicationState: PublicationState;
+  reliabilityOverride?: InfoReliability;
+  outcome?: WorldEventOutcome;
+}
+
+export interface NewspaperArticle {
+  id: string;
+  eventId: string;
+  editionNumber: number;
+  paperName: string;
+  headline: string;
+  subtitle: string;
+  body: string;
+  category: NewsCategory;
+  importance: EventImportance;
+  reliability: InfoReliability;
+  source: string;
+  eventDate: StoryDate;
+  publishedDate: StoryDate;
+  region: string;
+  involvedCharacterIds: string[];
+  involvedCharacterNames: string[];
+  featuredBountyIds: string[];
+  involvesProtagonist: boolean;
+  publicationStatus: 'publicado' | 'pendiente' | 'censurado';
+  portraitCharacterId?: string;
+}
+
+export interface BountyChangeEntry {
+  id: string;
+  date: StoryDate;
+  previousBounty: number;
+  newBounty: number;
+  reason: string;
+  eventId?: string;
+  posterStatus: PosterStatus;
+  wantedCondition: WantedStatus;
+}
+
+export interface BountyRecord {
+  characterId: string;
+  currentBounty: number;
+  previousBounty: number;
+  wantedCondition: WantedStatus;
+  posterStatus: PosterStatus;
+  threatTier: ThreatTier;
+  powerRating: number;
+  reputationScore: number;
+  lastUpdatedDate: StoryDate;
+  lastReason: string;
+  lastEventId?: string;
+  history: BountyChangeEntry[];
+}
+
+export interface PortraitVisualSpec {
+  seed: number;
+  archetype:
+    | 'pirata'
+    | 'capitan'
+    | 'emperador'
+    | 'espadachin'
+    | 'marine'
+    | 'revolucionario'
+    | 'cazarrecompensas'
+    | 'medico'
+    | 'navegante'
+    | 'civil';
+  hairStyle: 'despeinado' | 'corto' | 'largo' | 'puntas' | 'rasta' | 'coleta' | 'rapado' | 'ondulado';
+  hairColor: string;
+  skinTone: string;
+  eyeStyle: 'fiero' | 'sereno' | 'sonriente' | 'astuto' | 'cansado' | 'intenso';
+  expression: 'sonrisa' | 'serio' | 'desafiante' | 'calma' | 'burla';
+  hat: 'ninguno' | 'paja' | 'vaquero' | 'tricornio' | 'gorra_marine' | 'bandana' | 'capucha' | 'corona';
+  hatColor: string;
+  scar: 'ninguna' | 'ojo' | 'mejilla' | 'cruz' | 'ceja';
+  facialHair: 'ninguno' | 'barba' | 'bigote' | 'perilla' | 'barba_larga';
+  accessory: 'ninguno' | 'parche' | 'gafas' | 'collar' | 'pendientes' | 'cuernos' | 'cicatriz_pecho';
+  coatStyle: 'abrigo_capitan' | 'chaleco' | 'capa' | 'uniforme_marine' | 'kimono' | 'gabardina' | 'tunica';
+  coatColor: string;
+  aura: 'ninguna' | 'fuego' | 'humo' | 'relampago' | 'oscuridad' | 'haki' | 'viento' | 'hielo' | 'mar';
+  bgTone: 'sepia' | 'marino' | 'tormenta' | 'brasa' | 'carmesi' | 'ambar';
+}
+
+export interface PortraitAsset {
+  characterId: string;
+  kind: 'static' | 'svg_spec' | 'uploaded';
+  imageUrl?: string;
+  spec?: PortraitVisualSpec;
+  sourceLabel: string;
+  alt: string;
+  generatedAt: string;
+  revision: number;
+}
+
+export type DirectorEventType =
+  | 'encuentro_casual'
+  | 'aparicion_inesperada'
+  | 'conflicto_npc'
+  | 'llegada_tripulacion'
+  | 'operacion_marina'
+  | 'descubrimiento'
+  | 'rumor'
+  | 'reclutamiento'
+  | 'conflicto_local'
+  | 'evento_mundial'
+  | 'encuentro_rival'
+  | 'evento_historico';
+
+export type DirectorEventStatus =
+  | 'activo'
+  | 'escalando'
+  | 'resuelto'
+  | 'ignorado'
+  | 'oculto';
+
+export interface DirectorEvent {
+  id: string;
+  signature: string;
+  type: DirectorEventType;
+  title: string;
+  summary: string;
+  motivation: string;
+  region: string;
+  location: string;
+  date: StoryDate;
+  dayStamp: number;
+  priorityScore: number;
+  visibility: 'publico' | 'rumor' | 'oculto';
+  involvesProtagonist: boolean;
+  actorIds: string[];
+  actorNames: string[];
+  status: DirectorEventStatus;
+  turnsRemaining: number;
+  escalationNote: string;
+  consequenceSummary?: string;
+  suggestedAction: string;
+  worldEventId?: string;
+  ignoredOutcome?: string;
+  attended?: boolean;
+}
+
+export type EncounterType =
+  | 'canon'
+  | 'pirata_original'
+  | 'posible_nakama'
+  | 'reencuentro'
+  | 'rival'
+  | 'enemigo'
+  | 'comerciante_habitante'
+  | 'misterioso'
+  | 'discusion_npc'
+  | 'involucrado_evento';
+
+export type EncounterStance =
+  | 'amistoso'
+  | 'curioso'
+  | 'desconfiado'
+  | 'negociador'
+  | 'hostil'
+  | 'evasivo'
+  | 'neutral';
+
+export interface EncounterOption {
+  id: string;
+  label: string;
+  intent: 'conversar' | 'negociar' | 'desafiar' | 'observar' | 'ayudar' | 'marcharse';
+  relationDelta: number;
+  memoryNote: string;
+  outcomeText: string;
+  berriesDelta?: number;
+  recruitsCrew?: boolean;
+  triggersCombat?: boolean;
+  enemyPower?: number;
+  enemyAi?: 'bruto' | 'tactico' | 'cobarde' | 'duelista' | 'comandante' | 'emboscador';
+}
+
+export interface ActiveEncounter {
+  id: string;
+  signature: string;
+  templateId: string;
+  type: EncounterType;
+  title: string;
+  location: string;
+  region: string;
+  date: StoryDate;
+  dayStamp: number;
+  actorIds: string[];
+  actorNames: string[];
+  stance: EncounterStance;
+  isCanon: boolean;
+  relatedEventId?: string;
+  context: string;
+  environment: string;
+  presentation: string;
+  personality: string;
+  dialogue: string;
+  reactions: string;
+  possibleConsequences: string;
+  options: EncounterOption[];
+  status: 'activo' | 'resuelto' | 'ignorado';
+  outcomeSummary?: string;
+}
+
+export interface ExtraEditionAlert {
+  id: string;
+  eventId?: string;
+  headline: string;
+  subtitle: string;
+  bountyCharId?: string;
+  createdAtDay: number;
+  dismissed?: boolean;
+}
+
+export interface CombatOutcomeRecord {
+  id: string;
+  enemyName: string;
+  enemyPower: number;
+  enemyCount: number;
+  result: 'victoria' | 'derrota' | 'huida' | 'objetivo';
+  terrain: string;
+  war: boolean;
+  fallenCrew: string[];
+  fledParticipants?: string[];
+  interventions?: string[];
+  objective?: string;
+  streakAtWin?: number;
+  streakBonusBerries?: number;
+  berriesEarned: number;
+  bountyDelta: number;
+  newBounty: number;
+  heatDelta: number;
+  worldEventId?: string;
+  publishedHeadline?: string;
+  summary: string;
+  date: StoryDate;
+}
+
+export interface DirectorState {
+  worldDay: number;
+  islandHeat: number; // 0..100
+  turnsOnCurrentIsland: number;
+  lastIsland: string;
+  recentSignatures: Array<{ signature: string; type: DirectorEventType; day: number }>;
+  activeEvents: DirectorEvent[];
+  resolvedEvents: DirectorEvent[];
+  lastCombatSummary?: CombatOutcomeRecord;
+  lastTickNote?: string;
+  // Punto 3: Rachas de notoriedad, Edición Extra y control anti-duplicado de combates
+  notorietyStreak?: number;
+  bestNotorietyStreak?: number;
+  streakLastDay?: number;
+  extraEditionAlert?: ExtraEditionAlert;
+  lastCombatKey?: string;
+  // Sistema de Encuentros con Identidad
+  activeEncounter?: ActiveEncounter;
+  recentEncounterSignatures?: Array<{
+    signature: string;
+    type: EncounterType;
+    templateId: string;
+    day: number;
+  }>;
+  resolvedEncounters?: ActiveEncounter[];
+  // Sistema de Tripulación Autónoma
+  crewEvents?: CrewEvent[];
+  // Mapa Vivo de Islas con calor, peligro y oportunidades rotativas
+  islandMap?: Record<string, IslandDynamicState>;
+  mapRotationDay?: number;
+  // Sistema de Sorpresas Dinámicas
+  surpriseEvents?: SurpriseEvent[];
+  recentSurpriseSignatures?: Array<{ signature: string; type: SurpriseType; day: number }>;
+  lastSurpriseDay?: number;
+  // Sistema de Ritmo Narrativo Adaptativo
+  pacingState?: NarrativePacingState;
+  // Capturas y ejecuciones públicas de la Marina con intervención del jugador
+  executions?: ExecutionNotice[];
+}
+
+export type ExecutionStatus = 'programada' | 'rescatado' | 'ejecutado' | 'fuga';
+
+export interface ExecutionNotice {
+  id: string;
+  prisonerId: string;
+  prisonerName: string;
+  prisonerBounty: number;
+  capturedBy: string;
+  location: string; // Marineford, Loguetown, Impel Down...
+  daysLeft: number;
+  status: ExecutionStatus;
+  reason: string;
+  date: StoryDate;
+  worldEventId?: string;
+  outcomeNote?: string;
+}
+
+export type RomanceStage =
+  | 'ninguno'
+  | 'atraccion'
+  | 'confianza'
+  | 'noviazgo'
+  | 'pareja'
+  | 'matrimonio'
+  | 'complicado';
+
+export interface RomanceMilestone {
+  id: string;
+  dateLabel: string;
+  kind: 'cita' | 'confesion' | 'beso' | 'intimidad' | 'promesa' | 'conflicto';
+  note: string;
+}
+
+export interface RomanceVignette {
+  title: string;
+  paragraphs: string[];
+  dateLabel: string;
+  kind: 'cita' | 'confesion' | 'beso' | 'intimidad' | 'promesa';
+}
+
+export interface RomanceState {
+  stage: RomanceStage;
+  score: number; // 0..100
+  chemistryNote: string;
+  kissesCount: number;
+  intimateMomentsCount: number;
+  history: RomanceMilestone[];
+  lastVignette?: RomanceVignette;
+}
+
+export type SurpriseType =
+  | 'aparicion_inesperada'
+  | 'llegada_barco'
+  | 'personaje_reconocible'
+  | 'encuentro_rival'
+  | 'descubrimiento'
+  | 'rumor_importante'
+  | 'conflicto_inesperado'
+  | 'ataque_persecucion'
+  | 'oportunidad_reclutamiento'
+  | 'cambio_local'
+  | 'noticia_sorprendente'
+  | 'reencuentro'
+  | 'problema_pasado';
+
+export type SurprisePolarity = 'positiva' | 'neutral' | 'negativa';
+
+export interface SurpriseEvent {
+  id: string;
+  signature: string;
+  type: SurpriseType;
+  polarity: SurprisePolarity;
+  title: string;
+  summary: string;
+  contextNote: string;
+  location: string;
+  actorIds: string[];
+  actorNames: string[];
+  consequenceSummary: string;
+  berriesDelta?: number;
+  heatDelta?: number;
+  discoveryNote?: string;
+  worldEventId?: string;
+  triggersCombat?: boolean;
+  date: StoryDate;
+  dayStamp: number;
+  dismissed?: boolean;
+}
+
+export type RivalryKind = 'amistosa' | 'competitiva' | 'ideologica' | 'personal';
+
+export type RivalTrajectory = 'en_ascenso' | 'estancado' | 'herido' | 'retirado' | 'desaparecido';
+
+export interface RivalEvolutionEntry {
+  id: string;
+  dateLabel: string;
+  dayStamp: number;
+  location: string;
+  kind: 'entrenamiento' | 'viaje' | 'reclutamiento' | 'combate' | 'recompensa' | 'alianza' | 'derrota' | 'retiro' | 'reencuentro';
+  summary: string;
+}
+
+export interface RivalProfile {
+  appearance: string;
+  personality: string;
+  backstory: string;
+  dream: string;
+  organization: string;
+  crewName: string;
+  crewMembers: string[];
+  skills: string[];
+  experience: number; // 0..1200+
+  experienceTier: 'Novato' | 'Emergente' | 'Veterano' | 'Temido' | 'Leyenda';
+  currentGoal: string;
+  rivalryKind: RivalryKind;
+  motivation: string;
+  resources: number; // 0..100
+  talent: number; // 0.6..1.5
+  trajectory: RivalTrajectory;
+  rivalries: string[]; // names of other rivals or protagonist
+  statusNote: string;
+  wins: number;
+  losses: number;
+  lastUpdatedDay: number;
+  lastSeenByPlayerDay?: number;
+  evolutionHistory: RivalEvolutionEntry[];
+}
+
+export type NarrativeBeat =
+  | 'exploracion'
+  | 'conversacion'
+  | 'humor'
+  | 'descubrimiento'
+  | 'misterio'
+  | 'tension'
+  | 'sorpresa'
+  | 'combate'
+  | 'consecuencia'
+  | 'descanso';
+
+export interface NarrativePacingState {
+  currentBeat: NarrativeBeat;
+  recommendedNextBeat: NarrativeBeat;
+  intensity: number; // 0..100
+  recentBeats: NarrativeBeat[];
+  turnsSinceCombat: number;
+  turnsSinceQuiet: number;
+  turnsSinceSurprise: number;
+  emotionalTone: string;
+  foreshadowingHook?: string;
+  directorGuidance: string;
+}
+
+export type CrewEventKind =
+  | 'conversacion'
+  | 'propuesta_viaje'
+  | 'comentario_evento'
+  | 'discusion_interna'
+  | 'amistad'
+  | 'desacuerdo'
+  | 'entrenamiento'
+  | 'estrategia'
+  | 'pedido_ayuda'
+  | 'iniciativa'
+  | 'aventura_individual';
+
+export interface CrewOpinion {
+  score: number; // -100..100
+  opinion: string;
+}
+
+export interface CrewProfile {
+  personality: string;
+  dream: string;
+  currentGoal: string;
+  fears: string[];
+  opinions: string[];
+  likes: string[];
+  motivation: string;
+  morale: number; // 0..100
+  trainingLevel: number; // 0..100
+  trainingFocus: string;
+  currentActivity: string;
+  skillHighlights: string[];
+  crewOpinions: Record<string, CrewOpinion>; // keyed by other crewmate id
+  evolutionLog: string[];
+}
+
+export interface CrewEvent {
+  id: string;
+  kind: CrewEventKind;
+  title: string;
+  summary: string;
+  actorIds: string[];
+  actorNames: string[];
+  suggestedIsland?: string;
+  discoveryNote?: string;
+  berriesDelta?: number;
+  moraleDelta?: number;
+  date: StoryDate;
+  dayStamp: number;
+  resolved?: boolean;
+}
+
+export type IslandOpportunityKind =
+  | 'tesoro'
+  | 'reputacion'
+  | 'entrenamiento'
+  | 'reclutamiento'
+  | 'informacion'
+  | 'comercio'
+  | 'objeto_raro'
+  | 'alianza';
+
+export type IslandDangerLevel = 'Tranquila' | 'Tensa' | 'Peligrosa' | 'Zona Roja';
+
+export interface IslandOpportunity {
+  id: string;
+  kind: IslandOpportunityKind;
+  title: string;
+  description: string;
+  rewardSummary: string;
+  risk: 'Bajo' | 'Moderado' | 'Alto';
+  berriesReward?: number;
+  statBoost?: keyof Attributes;
+  daysLeft: number;
+  completed?: boolean;
+}
+
+export interface IslandDynamicState {
+  islandName: string;
+  heat: number; // 0..100
+  dangerLevel: IslandDangerLevel;
+  reason: string;
+  opportunity: IslandOpportunity;
+  updatedAtDay: number;
 }
 
 export interface HiddenWorldEvent {
@@ -402,6 +985,15 @@ export interface CharacterSheet {
   psychology?: CharacterPsychology;
   memories?: CharacterMemory[];
   lastSeenEventId?: string;
+  powerRating?: number; // 1..100 (poder real; distinto de recompensa)
+  reputationScore?: number; // 0..100 (fama pública percibida)
+  threatScore?: number; // 0..100 (peligro político/militar percibido por el Gobierno)
+  isYonko?: boolean;
+  isCanon?: boolean;
+  portraitId?: string; // Referencia separada hacia chronicle.portraits[characterId]
+  crewProfile?: CrewProfile; // Perfil autónomo profundo para nakamas
+  rivalProfile?: RivalProfile; // Perfil persistente y evolutivo para rivales
+  romance?: RomanceState; // Vínculo sentimental maduro y consensuado
 }
 
 export interface BibleEntry {
@@ -474,6 +1066,7 @@ export interface SceneRecord {
 }
 
 export interface SimulationRules {
+  freeMode?: boolean;
   canonMode: CanonMode;
   tone: 'realista' | 'canon' | 'aventura';
   lethality: 'alta' | 'media' | 'moderada';
@@ -542,10 +1135,22 @@ export interface Chronicle {
     rokushikiNotes?: string;
     dynamicAnswers?: DynamicFollowUpAnswer[];
   };
+  dayOfMonth?: number;
+  canonStage?: number;
+  canonDelay?: number;
+  achievements?: string[];
   shipUpgrades?: string[];
   discovered?: string[];
   npcs?: import('./world').Npc[];
   pendingCombat?: import('./combat').PendingCombat;
+  schemaVersion?: number;
+  worldEvents?: WorldEvent[];
+  newspaperArticles?: NewspaperArticle[];
+  newspaperEdition?: number;
+  bountyRecords?: Record<string, BountyRecord>;
+  portraits?: Record<string, PortraitAsset>;
+  yonkoSeats?: string[];
+  worldDirector?: DirectorState;
   protagonist: ProtagonistState;
   characters: CharacterSheet[];
   missions: MissionEntry[];

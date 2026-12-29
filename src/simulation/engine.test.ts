@@ -312,3 +312,41 @@ test('Module 14: createChronicleFromDraft respects post-timeskip canon ages and 
   assert.ok(chronicle.adventurePreferences);
 });
 
+test('parseAndValidateTurnJson normalizes character status alias "activo" to "Vivo"', () => {
+  const raw = JSON.stringify({
+    isAuthorityOrder: true,
+    sceneTitle: 'La enmienda del destino',
+    sceneType: 'Cotidiana',
+    sceneFormat: 'prosa_cinematografica',
+    location: 'Twin Capes',
+    narrative: ['Shanks sigue surcando el Nuevo Mundo a bordo del Red Force.'],
+    directorNote: { focus: 'Restaurar', tension: 'Baja', stakes: 'Continuidad' },
+    consequencesShown: ['Shanks restaurado'],
+    eventTitle: 'Regreso del Pelirrojo',
+    eventSummary: 'Se corrige el estado vital de Shanks.',
+    presentCharacterIds: ['char-pc'],
+    choices: [
+      {
+        id: 'c1',
+        label: 'Seguir viaje',
+        intent: 'Exploración',
+        risk: 'Bajo',
+        advanceMonths: 0,
+        requiresRoll: false,
+      },
+    ],
+    characterArcUpdates: [
+      {
+        characterId: 'canon-shanks',
+        characterName: 'Shanks',
+        status: 'activo',
+      },
+    ],
+  });
+  const parsed = parseAndValidateTurnJson(raw);
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.value.characterArcUpdates?.[0]?.status, 'Vivo');
+  }
+});
+

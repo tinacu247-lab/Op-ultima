@@ -6,7 +6,16 @@ import type {
   Chronicle,
   DevilFruitType,
 } from '../simulation/types';
-import { buildId, calculateAge, formatBounty } from '../simulation/engine';
+import { buildId, calculateAge, formatBounty, getPowerTierLabel } from '../simulation/engine';
+import { resolvePortraitAsset } from '../utils/portraitCatalog';
+import { WantedPortrait } from './WantedPortrait';
+import { CREW_EVENT_LABELS } from '../simulation/crewSystem';
+import { RIVAL_TRAJECTORY_LABELS, RIVALRY_KIND_LABELS } from '../simulation/rivals';
+import {
+  isAdultCharacter,
+  ROMANCE_STAGE_LABELS,
+  type RomanceActionKind,
+} from '../simulation/romance';
 
 interface CharactersViewProps {
   chronicle: Chronicle;
@@ -14,6 +23,11 @@ interface CharactersViewProps {
   onSelectId: (id: string) => void;
   onAddCharacter: (character: CharacterSheet) => void;
   onUpdateCharacter: (character: CharacterSheet) => void;
+  onOpenPoster?: (characterId: string) => void;
+  onTriggerCrewMoment?: () => void;
+  onAcceptCrewDestination?: (eventId: string, islandName: string) => void;
+  onRomanceAction?: (targetId: string, action: RomanceActionKind) => void;
+  romanceFeedback?: string | null;
 }
 
 const ROLE_FILTERS: Array<'Todos' | CharacterRole> = [
@@ -53,6 +67,11 @@ export function CharactersView({
   onSelectId,
   onAddCharacter,
   onUpdateCharacter,
+  onOpenPoster,
+  onTriggerCrewMoment,
+  onAcceptCrewDestination,
+  onRomanceAction,
+  romanceFeedback,
 }: CharactersViewProps) {
   const [roleFilter, setRoleFilter] = useState<'Todos' | CharacterRole>('Todos');
   const [showHidden, setShowHidden] = useState(
@@ -194,6 +213,65 @@ export function CharactersView({
           </button>
         ))}
       </div>
+
+      {/* Autonomous Crew Life Strip */}
+      {(roleFilter === 'Tripulación' || roleFilter === 'Todos') &&
+        chronicle.characters.some((c) => c.isCrewMember && !c.isProtagonist) && (
+          <section className="p-5 bg-[#FBF8F1] border border-[#D5CBB7] rounded-md space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-[#E2D9C7]">
+              <div>
+                <h2 className="font-serif text-lg font-semibold text-[#1A1C20]">
+                  Vida autónoma de la tripulación
+                </h2>
+                <p className="text-xs text-[#565B63]">
+                  Conversaciones, discusiones, propuestas de destino, entrenamiento y aventuras propias.
+                </p>
+              </div>
+              {onTriggerCrewMoment && (
+                <button
+                  type="button"
+                  onClick={onTriggerCrewMoment}
+                  className="px-3.5 py-1.5 rounded-md border border-[#143652] text-[#143652] hover:bg-[#143652] hover:text-[#FBF8F1] text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Ver día de la tripulación
+                </button>
+              )}
+            </div>
+
+            {(chronicle.worldDirector?.crewEvents ?? []).length === 0 ? (
+              <p className="text-sm text-[#565B63]">
+                Aún no hay momentos recientes registrados. Avanza un día o pulsa «Ver día de la tripulación».
+              </p>
+            ) : (
+              <div className="divide-y divide-[#E2D9C7]">
+                {(chronicle.worldDirector?.crewEvents ?? [])
+                  .slice(-4)
+                  .reverse()
+                  .map((ev) => (
+                    <article key={ev.id} className="py-2.5 flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="text-[11px] font-mono uppercase tracking-wider text-[#A67628]">
+                          {CREW_EVENT_LABELS[ev.kind]} · {ev.actorNames.join(', ')}
+                          {ev.berriesDelta ? ` · +${ev.berriesDelta.toLocaleString('es-ES')} ₿` : ''}
+                        </p>
+                        <p className="text-sm font-medium text-[#1A1C20]">{ev.title}</p>
+                        <p className="text-xs text-[#565B63] leading-relaxed">{ev.summary}</p>
+                      </div>
+                      {ev.suggestedIsland && !ev.resolved && onAcceptCrewDestination && (
+                        <button
+                          type="button"
+                          onClick={() => onAcceptCrewDestination(ev.id, ev.suggestedIsland!)}
+                          className="shrink-0 px-3 py-1.5 rounded-md bg-[#143652] hover:bg-[#0D2539] text-[#FBF8F1] text-xs font-medium cursor-pointer whitespace-nowrap"
+                        >
+                          Zarpar a {ev.suggestedIsland}
+                        </button>
+                      )}
+                    </article>
+                  ))}
+              </div>
+            )}
+          </section>
+        )}
 
       {showAddForm && (
         <form
@@ -453,36 +531,68 @@ export function CharactersView({
 
         {active && (
           <div className="lg:col-span-8 lg:border-l border-[#D5CBB7] lg:pl-8 space-y-6">
-            <header className="pb-4 border-b border-[#D5CBB7] space-y-1.5">
-              <p className="text-xs font-mono text-[#565B63] tabular-nums">
-                {active.role}
-                {active.isCrewMember && active.crewRole ? ` (${active.crewRole})` : ''} ·{' '}
-                {calculateAge(
-                  active.birthYear,
-                  active.birthMonth,
-                  chronicle.currentDate.year,
-                  chronicle.currentDate.month,
-                )}{' '}
-                años · {active.race ?? 'Humano'} · {active.status}
-              </p>
-              <div className="flex flex-wrap items-baseline justify-between gap-3">
-                <h2 className="font-serif text-3xl font-semibold text-[#1A1C20]">
-                  {active.name}
-                  {active.alias ? (
-                    <span className="text-lg font-normal text-[#A67628] ml-2">
-                      «{active.alias}»
-                    </span>
-                  ) : null}
-                </h2>
-                {active.bounty > 0 && (
-                  <p className="font-mono text-sm font-semibold text-[#9B2226] tabular-nums">
-                    SE BUSCA · {formatBounty(active.bounty)}
+            <header className="pb-4 border-b border-[#D5CBB7] flex flex-col sm:flex-row gap-5 items-start">
+              <button
+                type="button"
+                onClick={onOpenPoster ? () => onOpenPoster(active.id) : undefined}
+                className={`w-24 shrink-0 border-2 border-[#6F532A] bg-[#E9D7B0] p-1 ${onOpenPoster ? 'cursor-pointer hover:border-[#9B2226]' : ''}`}
+                title="Ver cartel de recompensa"
+              >
+                <WantedPortrait
+                  asset={resolvePortraitAsset(active, chronicle.portraits)}
+                  characterName={active.name}
+                  deceased={active.status === 'Fallecido'}
+                  className="aspect-[4/5] w-full"
+                />
+              </button>
+
+              <div className="flex-1 min-w-0 space-y-1.5">
+                <p className="text-xs font-mono text-[#565B63] tabular-nums">
+                  {active.role}
+                  {active.isYonko && active.status === 'Vivo' ? ' · Emperador del Mar (Yonko)' : ''}
+                  {active.isCrewMember && active.crewRole ? ` (${active.crewRole})` : ''} ·{' '}
+                  {calculateAge(
+                    active.birthYear,
+                    active.birthMonth,
+                    chronicle.currentDate.year,
+                    chronicle.currentDate.month,
+                  )}{' '}
+                  años · {active.race ?? 'Humano'} · {active.status}
+                </p>
+                <div className="flex flex-wrap items-baseline justify-between gap-3">
+                  <h2 className="font-serif text-3xl font-semibold text-[#1A1C20]">
+                    {active.name}
+                    {active.alias ? (
+                      <span className="text-lg font-normal text-[#A67628] ml-2">
+                        «{active.alias}»
+                      </span>
+                    ) : null}
+                  </h2>
+                  {active.bounty > 0 && (
+                    <p className="font-mono text-sm font-semibold text-[#9B2226] tabular-nums">
+                      {active.status === 'Fallecido' ? 'FALLECIDO · ' : 'SE BUSCA · '}
+                      {formatBounty(active.bounty)}
+                    </p>
+                  )}
+                </div>
+                <p className="text-sm text-[#565B63]">
+                  {active.occupation} · Origen: {active.origin} · Ubicación: {active.location}
+                </p>
+                {typeof active.powerRating === 'number' && (
+                  <p className="text-xs font-mono tabular-nums text-[#143652]">
+                    Nivel de poder: {getPowerTierLabel(active.powerRating)} ({active.powerRating})
                   </p>
                 )}
+                {onOpenPoster && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenPoster(active.id)}
+                    className="text-xs font-medium text-[#143652] hover:underline cursor-pointer"
+                  >
+                    Ver cartel e historial de recompensa ({chronicle.bountyRecords?.[active.id]?.history.length ?? 0} registros) →
+                  </button>
+                )}
               </div>
-              <p className="text-sm text-[#565B63]">
-                {active.occupation} · Origen: {active.origin} · Ubicación: {active.location}
-              </p>
             </header>
 
             <section className="space-y-2">
@@ -590,6 +700,204 @@ export function CharactersView({
                 </div>
               </div>
             </section>
+
+            {active.isCrewMember && !active.isProtagonist && active.crewProfile && (
+              <section className="pt-4 border-t border-[#E2D9C7] space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="font-serif text-base font-semibold text-[#1A1C20]">
+                    Vida autónoma y progreso de nakama
+                  </h3>
+                  <span className="font-mono text-xs tabular-nums text-[#565B63]">
+                    Moral {active.crewProfile.morale}/100 · Entrenamiento {active.crewProfile.trainingLevel}%
+                  </span>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3 text-sm text-[#565B63]">
+                  <p><span className="font-medium text-[#1A1C20]">Personalidad: </span>{active.crewProfile.personality}</p>
+                  <p><span className="font-medium text-[#1A1C20]">Sueño: </span>{active.crewProfile.dream}</p>
+                  <p><span className="font-medium text-[#1A1C20]">Objetivo actual: </span>{active.crewProfile.currentGoal}</p>
+                  <p><span className="font-medium text-[#1A1C20]">Actividad actual: </span>{active.crewProfile.currentActivity}</p>
+                  <p><span className="font-medium text-[#1A1C20]">Miedos: </span>{active.crewProfile.fears.join(', ')}</p>
+                  <p><span className="font-medium text-[#1A1C20]">Gustos: </span>{active.crewProfile.likes.join(', ')}</p>
+                  <p className="sm:col-span-2">
+                    <span className="font-medium text-[#1A1C20]">Foco de entrenamiento: </span>
+                    {active.crewProfile.trainingFocus}
+                  </p>
+                </div>
+                {Object.keys(active.crewProfile.crewOpinions).length > 0 && (
+                  <div className="pt-2 space-y-1.5">
+                    <p className="text-xs font-mono uppercase tracking-wider text-[#565B63]">
+                      Opiniones sobre sus compañeros
+                    </p>
+                    <ul className="space-y-1 text-xs text-[#565B63]">
+                      {Object.entries(active.crewProfile.crewOpinions).map(([otherId, op]) => {
+                        const mate = chronicle.characters.find((c) => c.id === otherId);
+                        if (!mate) return null;
+                        return (
+                          <li key={otherId}>
+                            <span className="font-medium text-[#1A1C20]">{mate.name}</span>{' '}
+                            <span className="font-mono tabular-nums text-[#A67628]">
+                              ({op.score >= 0 ? `+${op.score}` : op.score})
+                            </span>
+                            : {op.opinion}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {active.rivalProfile && (
+              <section className="pt-4 border-t border-[#E2D9C7] space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="font-serif text-base font-semibold text-[#1A1C20]">
+                    Trayectoria persistente del rival
+                  </h3>
+                  <span className="font-mono text-xs tabular-nums text-[#565B63]">
+                    {RIVALRY_KIND_LABELS[active.rivalProfile.rivalryKind]} ·{' '}
+                    {RIVAL_TRAJECTORY_LABELS[active.rivalProfile.trajectory]} ·{' '}
+                    {active.rivalProfile.experienceTier}
+                  </span>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3 text-sm text-[#565B63]">
+                  <p><span className="font-medium text-[#1A1C20]">Tripulación: </span>{active.rivalProfile.crewName}{active.rivalProfile.crewMembers.length ? ` (${active.rivalProfile.crewMembers.join(', ')})` : ''}</p>
+                  <p><span className="font-medium text-[#1A1C20]">Récord: </span>{active.rivalProfile.wins} victorias · {active.rivalProfile.losses} derrotas</p>
+                  <p><span className="font-medium text-[#1A1C20]">Sueño: </span>{active.rivalProfile.dream}</p>
+                  <p><span className="font-medium text-[#1A1C20]">Objetivo actual: </span>{active.rivalProfile.currentGoal}</p>
+                  <p><span className="font-medium text-[#1A1C20]">Recursos: </span>{active.rivalProfile.resources}/100 · Experiencia {active.rivalProfile.experience}</p>
+                  <p><span className="font-medium text-[#1A1C20]">Organización: </span>{active.rivalProfile.organization}</p>
+                  <p className="sm:col-span-2"><span className="font-medium text-[#1A1C20]">Apariencia y porte: </span>{active.rivalProfile.appearance}</p>
+                </div>
+                {active.rivalProfile.evolutionHistory.length > 0 && (
+                  <div className="pt-2 space-y-1.5">
+                    <p className="text-xs font-mono uppercase tracking-wider text-[#565B63]">
+                      Historial vivido fuera de escena
+                    </p>
+                    <ul className="space-y-1 text-xs text-[#565B63]">
+                      {active.rivalProfile.evolutionHistory
+                        .slice(-5)
+                        .reverse()
+                        .map((ev) => (
+                          <li key={ev.id}>
+                            <span className="font-mono text-[#A67628]">{ev.dateLabel} ({ev.location}):</span>{' '}
+                            {ev.summary}
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {!active.isProtagonist &&
+              isAdultCharacter(active, chronicle) &&
+              active.status !== 'Fallecido' &&
+              active.status !== 'Capturado' &&
+              onRomanceAction && (
+                <section className="pt-4 border-t border-[#E2D9C7] space-y-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="font-serif text-base font-semibold text-[#1A1C20]">
+                      Vínculo sentimental
+                    </h3>
+                    <span className="font-mono text-xs tabular-nums text-[#9B2226] font-medium">
+                      {ROMANCE_STAGE_LABELS[active.romance?.stage ?? 'ninguno']} ·{' '}
+                      {active.romance?.score ?? 0}/100
+                    </span>
+                  </div>
+
+                  <div className="h-2 bg-[#E5DCCB] rounded-sm overflow-hidden">
+                    <div
+                      className="h-full bg-[#9B2226] transition-all duration-300"
+                      style={{ width: `${Math.max(0, Math.min(100, active.romance?.score ?? 0))}%` }}
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono tabular-nums text-[#565B63]">
+                    <span>Besos: {active.romance?.kissesCount ?? 0}</span>
+                    <span>Noches íntimas: {active.romance?.intimateMomentsCount ?? 0}</span>
+                  </div>
+
+                  <p className="text-sm text-[#565B63] leading-relaxed">
+                    {active.romance?.chemistryNote ??
+                      'Todavía no ha surgido tensión romántica entre ambos.'}
+                  </p>
+
+                  {romanceFeedback && (
+                    <p className="text-xs text-[#143652] bg-[#143652]/6 border border-[#143652]/20 rounded px-3 py-2">
+                      {romanceFeedback}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onRomanceAction(active.id, 'cita')}
+                      className="px-3 py-1.5 rounded border border-[#C4B79E] bg-[#FBF8F1] hover:border-[#9B2226] text-xs font-medium text-[#1A1C20] cursor-pointer whitespace-nowrap"
+                    >
+                      Invitar a una cita
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRomanceAction(active.id, 'confesion')}
+                      className="px-3 py-1.5 rounded border border-[#C4B79E] bg-[#FBF8F1] hover:border-[#9B2226] text-xs font-medium text-[#1A1C20] cursor-pointer whitespace-nowrap"
+                    >
+                      Confesar sentimientos
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRomanceAction(active.id, 'beso')}
+                      className="px-3 py-1.5 rounded border border-[#9B2226]/40 bg-[#FBF8F1] hover:bg-[#9B2226]/8 text-xs font-medium text-[#9B2226] cursor-pointer whitespace-nowrap"
+                    >
+                      Compartir un beso
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRomanceAction(active.id, 'intimidad')}
+                      className="px-3 py-1.5 rounded bg-[#9B2226] hover:bg-[#7F1B1E] text-[#FBF8F1] text-xs font-medium cursor-pointer whitespace-nowrap"
+                    >
+                      Pasar la noche juntos
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRomanceAction(active.id, 'promesa')}
+                      className="px-3 py-1.5 rounded bg-[#143652] hover:bg-[#0D2539] text-[#FBF8F1] text-xs font-medium cursor-pointer whitespace-nowrap"
+                    >
+                      Sellar promesa
+                    </button>
+                  </div>
+
+                  {active.romance?.lastVignette && (
+                    <article className="py-4 my-2 border-t border-b border-[#D5CBB7] space-y-2.5">
+                      <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#A67628]">
+                        {active.romance.lastVignette.dateLabel} · Escena íntima
+                      </p>
+                      <h4 className="font-serif text-lg font-semibold text-[#1A1C20] leading-snug">
+                        {active.romance.lastVignette.title}
+                      </h4>
+                      <div className="space-y-2 font-serif text-[0.96rem] leading-[1.72] text-[#2F3339] max-w-[66ch]">
+                        {active.romance.lastVignette.paragraphs.map((para, idx) => (
+                          <p key={idx}>{para}</p>
+                        ))}
+                      </div>
+                    </article>
+                  )}
+
+                  {(active.romance?.history ?? []).length > 0 && (
+                    <ul className="pt-1 space-y-1 text-xs text-[#565B63]">
+                      {(active.romance?.history ?? [])
+                        .slice(-4)
+                        .reverse()
+                        .map((item) => (
+                          <li key={item.id}>
+                            <span className="font-mono text-[#A67628]">{item.dateLabel}:</span>{' '}
+                            {item.note}
+                          </li>
+                        ))}
+                    </ul>
+                  )}
+                </section>
+              )}
 
             <section className="pt-4 border-t border-[#E2D9C7] space-y-3">
               <h3 className="font-serif text-base font-semibold text-[#1A1C20]">
