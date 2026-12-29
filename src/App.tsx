@@ -1,6 +1,3 @@
-import { DAYS_PER_SCENE, passDays, registerPulses } from './simulation/worldClock';
-import { monthsFromText } from './utils/duration';
-import { Extras } from './components/Extras';
 import { STARTING_NPCS } from './simulation/world';
 import {
   isEligibleForYonko,
@@ -66,7 +63,6 @@ import { validateTurnUpdatePayload } from './simulation/turnSchema';
 import { createDemoChronicle } from './simulation/seed';
 import {
   deleteChronicle,
-  getDamagedSaves,
   getActiveChronicle,
   loadAllChronicles,
   saveChronicle,
@@ -116,7 +112,6 @@ export default function App() {
   const [isTimeSkipOpen, setIsTimeSkipOpen] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
-  const [damagedSaves] = useState(() => getDamagedSaves());
   const [statusBanner, setStatusBanner] = useState<{ tone: 'info' | 'warning'; text: string } | null>(null);
   const [romanceFeedback, setRomanceFeedback] = useState<string | null>(null);
 
@@ -203,7 +198,7 @@ export default function App() {
 
   const handleAdvanceDays = (days = 3) => {
     if (!activeChronicle || isSubmitting) return;
-    let { chronicle: next } = runWorldDirector(passDays(activeChronicle, days), {
+    let { chronicle: next } = runWorldDirector(activeChronicle, {
       daysElapsed: days,
       trigger: 'days',
       forceEvent: true,
@@ -241,7 +236,7 @@ export default function App() {
     const prevSurprises = activeChronicle.worldDirector?.surpriseEvents?.length ?? 0;
     const prevDirEvents = activeChronicle.worldDirector?.activeEvents?.length ?? 0;
 
-    let { chronicle: next } = runWorldDirector(passDays(activeChronicle, days), {
+    let { chronicle: next } = runWorldDirector(activeChronicle, {
       daysElapsed: days,
       trigger: 'days',
       forceEvent: true,
@@ -305,7 +300,7 @@ export default function App() {
 
   const handleRotateMap = () => {
     if (!activeChronicle || isSubmitting) return;
-    const rotated = rotateIslandMap(passDays(activeChronicle, 3), 3, Math.random, true);
+    const rotated = rotateIslandMap(activeChronicle, 3, Math.random, true);
     const { chronicle: next } = runWorldDirector(rotated, {
       daysElapsed: 3,
       trigger: 'days',
@@ -425,8 +420,6 @@ export default function App() {
   }): Promise<boolean> => {
     const baseChronicle = params.overrideChronicle ?? activeChronicle;
     if (!baseChronicle || isSubmitting) return false;
-    const asked = params.advanceMonths ? 0 : monthsFromText(params.action);
-    if (asked) params = { ...params, advanceMonths: asked, isTimeSkip: true, timeSkipFocus: params.action.slice(0, 400) };
     if (baseChronicle.pendingCombat) {
       setTab('escena');
       setErrorMessage('Primero resolvé el combate.');
@@ -537,18 +530,16 @@ export default function App() {
         };
         setTab('escena');
       }
-      // El mundo avanza solo si avanza el calendario.
-      nextChronicle = registerPulses(nextChronicle, previousSnapshot.worldPulses);
-      if (params.advanceMonths > 0) {
-        nextChronicle = simulateWorldMonths(nextChronicle, params.advanceMonths, STARTING_NPCS).chronicle;
-      } else {
-        nextChronicle = passDays(nextChronicle, DAYS_PER_SCENE);
+      // El mundo avanza con el tiempo, o cada dos escenas para mantener viva la prensa mundial.
+      const ticks = params.advanceMonths || (nextChronicle.scenes.length % 2 === 0 ? 1 : 0);
+      if (ticks > 0) {
+        nextChronicle = simulateWorldMonths(nextChronicle, ticks, STARTING_NPCS).chronicle;
       }
       if (params.discovery) {
         nextChronicle.discovered = [...(nextChronicle.discovered ?? []), params.discovery];
       }
       // Director del Mundo: evoluciona el entorno autónomamente sin llamadas extra a Gemini.
-      const elapsedDays = params.advanceMonths > 0 ? params.advanceMonths * 30 : DAYS_PER_SCENE;
+      const elapsedDays = params.advanceMonths > 0 ? params.advanceMonths * 30 : 1;
       nextChronicle = runWorldDirector(nextChronicle, {
         daysElapsed: elapsedDays,
         trigger: params.directorTrigger ?? (params.isTimeSkip ? 'timeskip' : 'turn'),
@@ -747,15 +738,6 @@ export default function App() {
         </div>
       </div>
 
-      {damagedSaves && (
-        <div role="alert" className="bg-[#9B2226] text-[#FBF8F1] text-sm px-5 py-2.5 flex flex-wrap items-center justify-center gap-3">
-          <span>Hay datos guardados que no se pudieron abrir. No se borraron.</span>
-          <button type="button" className="underline font-medium cursor-pointer"
-            onClick={() => downloadJsonFile('partidas-danadas.json', damagedSaves)}>
-            Descargar copia
-          </button>
-        </div>
-      )}
       {saveFailed && (
         <div role="alert" className="bg-[#9B2226] text-[#FBF8F1] text-sm px-5 py-2.5 flex flex-wrap items-center justify-center gap-3">
           <span>No se pudo guardar la partida en este navegador. Exportá una copia para no perderla.</span>
@@ -1095,8 +1077,6 @@ export default function App() {
           />
         )}
       </main>
-
-      <Extras chronicle={activeChronicle} onUpdate={persist} />
 
       <TimeSkipModal
         isOpen={isTimeSkipOpen}

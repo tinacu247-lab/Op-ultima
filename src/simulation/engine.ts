@@ -42,7 +42,7 @@ export function getProgressionCaps(
   sceneType: SceneType,
 ): ProgressionCaps {
   const speed = powerProgression === 'lenta' ? 0.6 : powerProgression === 'prodigio' ? 1.65 : 1.0;
-  const elapsedFactor = Math.max(1, 1 + Math.min(24, Math.max(0, advanceMonths)) * 0.65);
+  const elapsedFactor = Math.max(1, 1 + Math.min(12, Math.max(0, advanceMonths)) * 0.65);
   const isIntense =
     sceneType === 'Entrenamiento' ||
     sceneType === 'Combate' ||
@@ -523,7 +523,6 @@ export function ensureChronicleDefaults(chronicle: Chronicle): Chronicle {
       hiddenAgendaVisibility: chronicle.rules?.hiddenAgendaVisibility ?? 'oculta',
       diceMode: chronicle.rules?.diceMode ?? 'dificiles',
       responseSpeed: chronicle.rules?.responseSpeed ?? 'equilibrado',
-      freeMode: chronicle.rules?.freeMode ?? false,
     },
     protagonist: {
       ...chronicle.protagonist,

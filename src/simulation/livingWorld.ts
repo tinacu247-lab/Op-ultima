@@ -1,4 +1,3 @@
-import { tickCanon } from './canonRoute';
 import type {
   CharacterSheet,
   Chronicle,
@@ -1062,7 +1061,7 @@ export function simulateWorldMonths(
 ): { chronicle: Chronicle; generatedEvents: WorldEvent[] } {
   let next = ensureLivingWorldRoster(chronicle, defaultNpcs);
   const generatedEvents: WorldEvent[] = [];
-  const safeMonths = Math.max(0, Math.min(120, Math.round(months)));
+  const safeMonths = Math.max(0, Math.min(12, Math.round(months)));
   if (safeMonths === 0 && !options?.forceMajorEvent) {
     return { chronicle: next, generatedEvents };
   }
@@ -1135,13 +1134,6 @@ export function simulateWorldMonths(
       next = result.chronicle;
       generatedEvents.push(result.event);
     }
-
-    // La ruta canon manda sobre lo que el azar haya movido este mes. El mes simulado
-    // puede ser anterior a la fecha actual cuando se salta mucho tiempo de una vez.
-    const today = next.currentDate;
-    const back = safeMonths > 0 ? ticks - 1 - t : 0;
-    const total = (today.year - 1) * 12 + today.month - 1 - back;
-    next = { ...tickCanon({ ...next, currentDate: { year: Math.floor(total / 12) + 1, month: (total % 12) + 1 } }, random), currentDate: today };
   }
 
   // Re-sync legacy npcs snapshot with final locations/bounties/powers

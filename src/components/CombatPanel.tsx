@@ -1,4 +1,3 @@
-import { play } from '../utils/sound';
 import { useMemo, useState } from 'react';
 import {
   Flame,
@@ -191,7 +190,6 @@ export function CombatPanel({ chronicle, onUpdate, pending, onContinueStory }: C
 
   const act = (move: Move) => {
     if (!fight) return;
-    play('golpe');
     const next = playTurn(chronicle, fight, move);
     setFight(next);
     if (next.result && !pending && !savedFreeFight) {

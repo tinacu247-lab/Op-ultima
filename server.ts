@@ -24,7 +24,7 @@ function createGeminiClient(): GoogleGenAI | null {
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
-      timeout: 120000,
+      timeout: 35000,
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -513,11 +513,8 @@ function buildContextPrompt(body: SimulateTurnRequestBody): string {
     ? p.injuries.map((i) => `${i.name} (${i.severity}${i.monthsRemaining === null ? ', perm' : `, ${i.monthsRemaining}m`})`).join(' | ')
     : 'Ninguna';
 
-  const freeDirective = (chronicle.rules as { freeMode?: boolean }).freeMode
-    ? `MODO LIBERTAD TOTAL (prevalece sobre las reglas de formato y ritmo): el jugador puede intentar cualquier cosa. Seguí su iniciativa sin redirigirlo a misiones ni rechazar ideas; improvisá con audacia, personajes, giros y detalles que él no pidió. Escribí 5 a 9 párrafos. No fuerces encuentros de la Marina. Las consecuencias y el sistema de poder se mantienen.`
-    : '';
   const skipDirective = isTimeSkip
-    ? `ELIPSIS: +${advanceMonths} mes(es). Enfoque: "${timeSkipFocus || 'Navegación y entrenamiento'}". Avanzá edades, heridas y acontecimientos mundiales. El salto es real: narrá 6 a 10 párrafos por etapas que cubran TODO el período (progreso concreto del protagonista, qué vivió cada nakama, qué fue de rivales y conocidos, y cómo cambió el mundo) y terminá en la nueva situación.`
+    ? `ELIPSIS: +${advanceMonths} mes(es). Enfoque: "${timeSkipFocus || 'Navegación y entrenamiento'}". Avanzá edades, heridas y acontecimientos mundiales.`
     : advanceMonths > 0
       ? `AVANCE: +${advanceMonths} mes(es).`
       : 'AVANCE: mismo mes.';
@@ -618,7 +615,6 @@ ${timelineBlock}
 ${lastSceneText}
 
 TIRADA D20: ${roll ? JSON.stringify(roll) : 'Sin tirada'}
-${freeDirective}
 ${skipDirective}
 ACCIÓN EXACTA DEL JUGADOR: "${playerAction}"`;
 }
@@ -709,7 +705,7 @@ async function startServer() {
           'Sos un diseñador narrativo experto en One Piece (Eiichiro Oda). Generá exactamente 3 preguntas cortas, inteligentes y dependientes de lo que respondió el jugador sobre su protagonista. Por ejemplo, si es hijo de Shanks preguntá por su trato con Benn Beckman o si su origen es público o secreto; si es Marine preguntá por su tipo de Justicia y base. Prohibido inventar poderes o hechos: solo preguntá para que el jugador decida. Español natural rioplatense/neutro. Solo JSON válido.',
         input: `Resumen actual del protagonista:\n${summary.slice(0, 2600)}\n\nDevolvé 3 preguntas específicas que aún no estén respondidas.`,
         generation_config: {
-          thinking_level: 'low',
+          thinking_level: 'minimal',
         },
         store: false,
         response_format: {
@@ -825,7 +821,7 @@ async function startServer() {
 - bgTone: ${ALLOWED_BG.join(' | ')}
 - hairColor, skinTone, hatColor, coatColor: colores hex de 6 dígitos (ej. #231F20, #E0B589, #8A2C22).`,
         input: `Personaje: ${name}${alias ? ` «${alias}»` : ''} | Rol: ${role || 'Pirata'} | Ocupación: ${occupation || ''} | Raza: ${race || 'Humano'} | Disciplina: ${discipline || ''} | Fruta: ${devilFruitName || 'Ninguna'} (${devilFruitType || 'Ninguna'}) | Estado: ${status || 'Vivo'}`,
-        generation_config: { thinking_level: 'low' },
+        generation_config: { thinking_level: 'minimal' },
         store: false,
         response_format: { type: 'text', mime_type: 'application/json', schema },
       });
@@ -922,14 +918,14 @@ async function startServer() {
       });
 
       const speedPref = String(chronicle.rules?.responseSpeed ?? 'equilibrado');
-      const thinkingLevel: 'low' | 'medium' =
+      const thinkingLevel: 'minimal' | 'low' | 'medium' =
         speedPref === 'rapido'
-          ? 'low'
+          ? 'minimal'
           : speedPref === 'profundo'
             ? 'medium'
             : Boolean(isTimeSkip) || Boolean(combatAutoSim) || safeMonths >= 3
               ? 'low'
-              : 'low';
+              : 'minimal';
 
       const result = await runTurnGenerationPipeline({
         ai,

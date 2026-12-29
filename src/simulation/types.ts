@@ -1066,7 +1066,6 @@ export interface SceneRecord {
 }
 
 export interface SimulationRules {
-  freeMode?: boolean;
   canonMode: CanonMode;
   tone: 'realista' | 'canon' | 'aventura';
   lethality: 'alta' | 'media' | 'moderada';
@@ -1135,10 +1134,6 @@ export interface Chronicle {
     rokushikiNotes?: string;
     dynamicAnswers?: DynamicFollowUpAnswer[];
   };
-  dayOfMonth?: number;
-  canonStage?: number;
-  canonDelay?: number;
-  achievements?: string[];
   shipUpgrades?: string[];
   discovered?: string[];
   npcs?: import('./world').Npc[];
